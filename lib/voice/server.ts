@@ -1,10 +1,11 @@
 import "server-only";
 import type { VoiceConfig } from "./types";
+import { readAlignment } from "./visemes";
 import { readRequest } from "../tutor/http";
 export function localVoiceConfig(): VoiceConfig {
   return {
     provider: process.env.VOICE_PROVIDER,
-    apiKey: process.env.ELEVENLABS_API_KEY,
+    apiKey: /^[a-f0-9]{64}$/i.test(process.env.ELEVENLABS_API_KEY || "") ? undefined : process.env.ELEVENLABS_API_KEY,
     voiceId: process.env.ELEVENLABS_VOICE_ID,
   };
 }
@@ -28,7 +29,7 @@ export async function handleTts(
   } catch {
     return json({ error: "Invalid speech request." }, 400);
   }
-  const value = body as { text?: unknown; guardianAcknowledged?: unknown };
+  const value = body as { text?: unknown; guardianAcknowledged?: unknown; rate?: unknown; timing?: unknown };
   if (
     !value ||
     value.guardianAcknowledged !== true ||
@@ -46,14 +47,15 @@ export async function handleTts(
   if (effectiveVoiceProvider(config) !== "elevenlabs")
     return json({ provider: "browser" }, 200);
   try {
+    const timed = value.timing === true;
     const upstream = await fetch(
-      `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(config.voiceId!)}?output_format=mp3_44100_128`,
+      `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(config.voiceId!)}${timed ? "/with-timestamps" : ""}?output_format=mp3_44100_128`,
       {
         method: "POST",
         headers: {
           "xi-api-key": config.apiKey!,
           "Content-Type": "application/json",
-          Accept: "audio/mpeg",
+          Accept: timed ? "application/json" : "audio/mpeg",
         },
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(20000)]),
         body: JSON.stringify({
@@ -63,11 +65,18 @@ export async function handleTts(
           voice_settings: {
             stability: 0.5,
             similarity_boost: 0.75,
-            speed: 0.95,
+            speed: typeof value.rate === "number" && Number.isFinite(value.rate) ? Math.max(0.7, Math.min(1.2, value.rate)) : 0.95,
           },
         }),
       },
     );
+    if (timed && upstream.ok && upstream.headers.get("content-type")?.includes("application/json")) {
+      const result = await upstream.json() as { audio_base64?: unknown; normalized_alignment?: unknown; alignment?: unknown };
+      if (typeof result.audio_base64 === "string" && result.audio_base64.length > 0 && result.audio_base64.length <= 16000000) {
+        return json({ audio: result.audio_base64, alignment: readAlignment(result.normalized_alignment) ?? readAlignment(result.alignment) ?? null });
+      }
+      return json({ error: "Custom voice returned no audio." }, 502);
+    }
     if (
       !upstream.ok ||
       !upstream.body ||

@@ -101,7 +101,7 @@ export async function handleAnswer(
       try {
         const response = (await structuredResponse(
           [
-            corePrompt,
+            corePrompt.replace("Ask exactly ONE conversational question per reply.", "Give feedback on the current answer only."),
             levelRules[body.level as "A1" | "A2" | "B1"],
             `For this visual activity, evaluate the single finished answer. Game success is based on meaning, never grammatical accuracy. Accept short answers and synonyms. For personal opinions there is no wrong preference; uncertainty is a good attempt, not a factual success. Give one brief natural spoken feedback sentence, including any useful correction. Do not ask a question: the game supplies the next question. Do not invent image content. Only use this authored scene and question: ${JSON.stringify({ objects: activity.scene.objects, question: q })}`,
           ].join("\n\n"),
@@ -120,7 +120,14 @@ export async function handleAnswer(
           typeof response.creative !== "boolean"
         )
           throw new Error("Invalid evaluation");
-        result = { ...result, ...response, source: "ai" } as EvaluationResult;
+        // The activity owns the next question. A model occasionally appends
+        // a conversational question, even with the explicit feedback prompt.
+        const feedback = typeof Intl.Segmenter === "function"
+          ? [...new Intl.Segmenter("en", { granularity: "sentence" }).segment(response.feedback)]
+              .filter(({ segment }) => !segment.trim().endsWith("?"))
+              .map(({ segment }) => segment).join("").trim()
+          : response.feedback;
+        result = { ...result, ...response, feedback: feedback || result.feedback, source: "ai" } as EvaluationResult;
         // Vocabulary is grounded in the child's words; the model cannot award arbitrary points.
         result.vocabularyBonus =
           result.success &&

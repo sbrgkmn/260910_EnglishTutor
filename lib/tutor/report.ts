@@ -1,5 +1,6 @@
 import type { Topic } from "./topics";
 import type { SessionReport, Student, Turn } from "../types";
+import { talkTopics } from "./talkTopics";
 import { isCorrections, isStringList } from "./validation";
 export function localReport(
   student: Student,
@@ -56,4 +57,18 @@ export function parseReport(
     practiceRecommendation: v.practiceRecommendation,
     source: "ai",
   };
+}
+
+// Report what was actually said; do not infer proficiency from template responses.
+export function conversationReport(student: Student, topic: Topic, turns: Turn[], duration: number, demo = true): SessionReport {
+  const answers = turns.filter((turn) => turn.role === "user");
+  const report = localReport(student, topic, turns, duration, demo);
+  const words = answers.map((turn) => turn.content.toLowerCase()).join(" ");
+  const available = [...talkTopics.flatMap((t) => t.targetVocabulary), ...turns.flatMap((t) => t.vocabulary ?? []), ...turns.flatMap((t) => t.cue?.subject ? [t.cue.subject] : [])];
+  const practiced = [...new Set(available)].filter((word) => word && new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(words));
+  const explored = new Set([topic.id, ...turns.flatMap((t) => t.cue ? [t.cue.topicId] : [])]);
+  const next = talkTopics.find((t) => !["free", "surprise"].includes(t.id) && !explored.has(t.id)) ?? talkTopics.find((t) => t.id === "imagination")!;
+  const strengths = answers.length ? [`You took ${answers.length} ${answers.length === 1 ? "turn" : "turns"} in our conversation. Keep practicing!`] : ["Every conversation starts with a first try. Come back when you're ready."];
+  if (answers.some((t) => /\bbecause\b/i.test(t.content))) strengths.push("You used “because” to explain a reason.");
+  return { ...report, vocabularyPracticed: practiced.slice(0, 24), studentTurns: answers.length, strengths, nextTopic: next.title, practiceRecommendation: `Try ${next.title} next. Share a detail${answers.some((t) => /\bbecause\b/i.test(t.content)) ? " about your answer" : " and add a reason with 'because'"}.` };
 }

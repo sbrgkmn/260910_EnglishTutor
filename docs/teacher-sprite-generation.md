@@ -53,3 +53,7 @@ Add the intermediate paths with 80–120ms `duration` values to `spriteManifest.
 `TeacherAvatar` maps the conversation and evaluation through `teacherStateFor`. Audio playback owns the speaking pulse; a correction or happy expression can accompany speech without losing playback synchronization. Use `?dev=true` → Animals → Lesson workshop to inspect all states and authored hitboxes.
 
 Do not generate or modify teacher sprites from the runtime `/api/activity` endpoint. New poses are an asset-authoring workflow, not a student feature.
+
+## Standby and session themes
+
+The aligned motion pack provides a relaxed closed-mouth smile, gentle blinking, and timed speaking mouth shapes. Listening uses the attentive pose once voice activity is detected, and the conversation returns from brief reactions to the neutral smile. Local backdrops in `public/teacher/backdrops/` are selected by the opening topic. Free Conversation selects a scene when the session starts. The scene stays consistent during a conversation so topic changes do not cause visual jumps.

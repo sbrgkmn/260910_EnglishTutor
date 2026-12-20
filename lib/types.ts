@@ -1,3 +1,4 @@
+import type { ConversationCue } from "./tutor/conversationEngine";
 export type Level = "A1" | "A2" | "B1";
 export type TutorState = "READY" | "LISTENING" | "THINKING" | "SPEAKING";
 export type Student = { name: string; age: number; level: Level };
@@ -7,6 +8,7 @@ export type Turn = {
   content: string;
   corrections?: Correction[];
   vocabulary?: string[];
+  cue?: ConversationCue;
 };
 export type TutorReply = {
   message: string;
@@ -23,6 +25,8 @@ export type SessionReport = {
   strengths: string[];
   practiceRecommendation: string;
   source: "ai" | "local" | "demo";
+  studentTurns?: number;
+  nextTopic?: string;
 };
 export type SavedSession = {
   id: string;

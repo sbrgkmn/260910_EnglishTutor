@@ -35,10 +35,9 @@ export function ReportView({
         <span className="report-mark">
           <Leaf size={30} />
         </span>
-        <div className="eyebrow">ONE CONVERSATION AT A TIME</div>
         <h1>
           {session.turns.some((t) => t.role === "user")
-            ? "A little more confident."
+            ? "Lovely work!"
             : "A good place to begin."}
         </h1>
         <p>
@@ -55,8 +54,8 @@ export function ReportView({
       {r.source !== "ai" && (
         <div className="source-note">
           {r.source === "demo"
-            ? "Demo session · This recap is based on sample interactions, not an AI assessment."
-            : "Local recap · An AI assessment was not available."}
+            ? "Simulated demo · Based on the words and turns in your conversation."
+            : "Conversation recap · Based on the recorded turns and corrections."}
         </div>
       )}
       <div className="report-card">
@@ -71,6 +70,7 @@ export function ReportView({
             <span className="level-badge">{r.level}</span>
           </span>
         </div>
+        <div className="recap-count"><MessageCircle size={18} /> {r.studentTurns ?? session.turns.filter((t) => t.role === "user").length} student turns</div>
         <div className="report-columns">
           <section>
             <span className="eyebrow">WORDS YOU PRACTICED</span>
@@ -104,7 +104,7 @@ export function ReportView({
             ))}
           </section>
         )}
-        {r.importantCorrections.length > 0 && (
+        {r.importantCorrections.length > 0 ? (
           <section className="corrections">
             <h2>A little English to remember</h2>
             {r.importantCorrections.map((c, i) => (
@@ -115,11 +115,12 @@ export function ReportView({
               </div>
             ))}
           </section>
-        )}
+        ) : <p className="recap-no-corrections">No corrections were recorded.</p>}
         <div className="recommendation">
           <BookOpen size={24} />
           <div>
             <span className="eyebrow">LET’S PRACTICE NEXT</span>
+            {r.nextTopic && <strong>{r.nextTopic}</strong>}
             <p>{r.practiceRecommendation}</p>
           </div>
         </div>

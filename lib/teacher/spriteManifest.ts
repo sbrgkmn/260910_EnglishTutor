@@ -19,6 +19,16 @@ export const spriteManifest: SpritePack = {
   ) as SpritePack["poses"],
   transitions: {},
 };
+export const teacherMotion = {
+  rest: "/teacher/sprites/motion/rest.webp",
+  round: "/teacher/sprites/motion/round.webp",
+  open: "/teacher/sprites/motion/open.webp",
+  blink: "/teacher/sprites/motion/blink.webp",
+  closed: "/teacher/sprites/motion/closed.webp",
+  fv: "/teacher/sprites/motion/fv.webp",
+  wide: "/teacher/sprites/motion/wide.webp",
+  th: "/teacher/sprites/motion/th.webp",
+};
 export function transitionFrames(
   from: TeacherState,
   to: TeacherState,

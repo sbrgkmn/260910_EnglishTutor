@@ -11,7 +11,9 @@ import {
   Volume2,
   VolumeX,
   Star,
+  SlidersHorizontal,
 } from "lucide-react";
+import { teacherBackdrop } from "@/lib/teacher/backdrops";
 import { spriteManifest } from "@/lib/teacher/spriteManifest";
 import { topics } from "@/lib/tutor/topics";
 import type { Student, Level } from "@/lib/types";
@@ -31,6 +33,7 @@ export function Game({
   topicId,
   voice,
   initialTextMode = false,
+  speechBackup = false,
   dev = false,
   onWorkshopChange,
   onExit,
@@ -39,6 +42,7 @@ export function Game({
   topicId: string;
   voice: VoiceProvider;
   initialTextMode?: boolean;
+  speechBackup?: boolean;
   dev?: boolean;
   onWorkshopChange: (topic: string, level: Level) => void;
   onExit: () => void;
@@ -49,9 +53,12 @@ export function Game({
     age: student.age,
     voice,
     initialTextMode,
+    speechBackup,
     onExit,
   });
   const [transcript, setTranscript] = useState(false);
+  const [backdrop] = useState(() => teacherBackdrop(topicId));
+  const [showOptions, setShowOptions] = useState(false);
   const [hitboxes, setHitboxes] = useState(false);
   const [pose, setPose] = useState<TeacherState>();
   useEffect(() => {
@@ -61,6 +68,7 @@ export function Game({
   const busy = c.state === "THINKING" || c.state === "SPEAKING";
   const status = c.micStatus === "starting" ? "Connecting microphone…"
     : c.micStatus === "reconnecting" ? "Reconnecting microphone…"
+    : c.micStatus === "transcribing" ? "Understanding your answer…"
     : c.state === "LISTENING" ? c.hearing ? "Hearing your voice…" : "Listening…"
     : c.state === "THINKING" ? "Thinking…"
     : c.state === "SPEAKING" ? "Speaking…"
@@ -78,8 +86,17 @@ export function Game({
           <div className="game-top-actions">
             <ProgressDisplay current={c.game.answered.length} total={c.game.activity.questions.length} />
             <ScoreDisplay score={c.game.stars} />
+            <button className="quiet session-more" onClick={() => setShowOptions(!showOptions)} aria-expanded={showOptions} aria-controls="game-options" aria-label="More lesson controls" title="More controls"><SlidersHorizontal size={21} /></button>
           </div>
         </div>
+        {showOptions && <nav className="game-utilities" id="game-options" aria-label="Lesson controls">
+          {!c.game.completed && <button className="quiet" onClick={() => { if (c.textMode) c.toggleMic(); else c.toggleText(); setShowOptions(false); }} aria-pressed={c.textMode}><Keyboard size={18} /> {c.textMode ? "Voice" : "Type"}</button>}
+          {c.textMode && !c.game.completed && <button className="quiet" onClick={() => void c.replay()} disabled={busy}><RotateCcw size={17} /> Repeat</button>}
+          <button className="quiet" onClick={c.toggleSound} aria-label={c.sound ? "Mute tutor" : "Unmute tutor"}>
+            {c.sound ? <Volume2 size={18} /> : <VolumeX size={18} />} {c.sound ? "Mute" : "Unmute"}
+          </button>
+          <button className="quiet" onClick={() => { setTranscript(true); setShowOptions(false); }}><MessageCircle size={17} /> Transcript</button>
+        </nav>}
         {c.game.completed ? (
           <section className="game-celebration">
             <div className="celebration-stars" aria-hidden="true">
@@ -121,7 +138,7 @@ export function Game({
                 )}
               </div>
               <section className="game-conversation" aria-label="Your teacher’s question">
-                <TeacherAvatar state={c.state} result={c.feedback} override={pose} />
+                <div className="teacher-video game-teacher-video" style={{ backgroundImage: `url(${backdrop})` }}><TeacherAvatar state={c.state} result={c.feedback} override={pose} audioLevel={c.voiceLevel} mouthShape={c.mouthShape} hearing={c.hearing} /></div>
                 <div className="game-question">
                   <h1 aria-live="polite">{c.sentence}</h1>
                   {status && <span className="game-state" role="status"><i className={c.state.toLowerCase()} />{status}</span>}
@@ -149,20 +166,13 @@ export function Game({
               ) : (
                 <>
                   {c.draft && <p className="live-answer" aria-live="polite">{c.draft}</p>}
-                  <button className="quiet type-answer" onClick={c.toggleText}><Keyboard size={18} /> Type instead</button>
+                  <button className="quiet game-repeat" onClick={() => void c.replay()} disabled={busy}><RotateCcw size={18} /> Repeat</button>
                 </>
               )}
             </div>
           </>
         )}
         {c.notice && <p className="game-notice" role="status">{c.notice}</p>}
-        <nav className="game-utilities" aria-label="Lesson controls">
-          <button className="quiet" onClick={() => void c.replay()} disabled={busy}><RotateCcw size={17} /> Hear again</button>
-          <button className="quiet" onClick={c.toggleSound} aria-label={c.sound ? "Mute tutor" : "Unmute tutor"}>
-            {c.sound ? <Volume2 size={18} /> : <VolumeX size={18} />} {c.sound ? "Mute" : "Unmute"}
-          </button>
-          <button className="quiet" onClick={() => setTranscript(true)}><MessageCircle size={17} /> Transcript</button>
-        </nav>
       </div>
       {transcript && (
         <Modal title="Our conversation" onClose={() => setTranscript(false)}>

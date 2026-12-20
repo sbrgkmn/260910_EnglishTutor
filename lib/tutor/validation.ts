@@ -1,5 +1,6 @@
 import type { Student, Turn, TutorReply, Correction } from "../types";
 import { getTopic } from "./topics";
+import { getTalkTopic } from "./talkTopics";
 export class InputError extends Error {}
 const isObject = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
@@ -40,7 +41,7 @@ export function validateRequest(value: unknown, report = false) {
       "Choose a nickname, an age from 7–12, and a valid English level.",
     );
   const topic =
-    typeof value.topicId === "string" ? getTopic(value.topicId) : undefined;
+    typeof value.topicId === "string" ? (getTalkTopic(value.topicId) ?? getTopic(value.topicId)) : undefined;
   if (!topic || !Array.isArray(value.turns) || value.turns.length > 120)
     throw new InputError("Invalid topic or conversation.");
   let total = 0;

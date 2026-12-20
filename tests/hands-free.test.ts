@@ -105,8 +105,11 @@ test("hands-free flushes final words once, restarts recognition without losing w
     onError: (message: string) => errors.push(message),
   };
   const tick = (ms: number) => {
-    now += ms;
-    t.mock.timers.tick(ms);
+    for (let remaining = ms; remaining > 0;) {
+      const step = Math.min(50, remaining);
+      now += step; remaining -= step;
+      t.mock.timers.tick(step);
+    }
   };
   try {
     const controller = new AbortController();
@@ -123,11 +126,12 @@ test("hands-free flushes final words once, restarts recognition without losing w
     tick(200);
     assert.equal(starts, 2); // Browser ended early.
     callbacks.onText("and");
-    tick(2900);
+    tick(2700);
     assert.equal(stops, 0);
     volume = 0.1;
-    tick(50);
-    volume = 0; // More speech delays sending.
+    tick(200);
+    callbacks.onText("and cats");
+    volume = 0; // More speech and new words delay sending.
     tick(2999);
     assert.equal(stops, 0);
     tick(51);
@@ -166,4 +170,14 @@ test("hands-free flushes final words once, restarts recognition without losing w
       else Reflect.deleteProperty(globalThis, key);
     }
   }
+});
+
+test("conversation silence can be shorter while renewed speech resets the countdown", () => {
+  const gate = new SilenceGate(2300);
+  gate.activity(100);
+  assert.equal(gate.ready(2399, "I like cats"), false);
+  gate.activity(2300);
+  assert.equal(gate.ready(4599, "I like cats very much"), false);
+  assert.equal(gate.ready(4600, "I like cats very much"), true);
+  assert.equal(gate.ready(4600, ""), false);
 });

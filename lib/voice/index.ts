@@ -45,7 +45,10 @@ export class TutorVoice implements VoiceProvider {
         if (this.configuration === controller) this.configuration = null;
       }
     }
-    for (const sentence of speechSentences(text)) {
+    // A single short conversation reply avoids network gaps between sentences.
+    // Keep the existing sentence-by-sentence behavior for picture games.
+    const sentences = options.wholeReply ? [text.trim()] : speechSentences(text);
+    for (const sentence of sentences) {
       if (generation !== this.generation) return;
       const callbacks = {
         ...options,

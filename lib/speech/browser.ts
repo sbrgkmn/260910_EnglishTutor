@@ -84,8 +84,7 @@ export class BrowserSpeechToText implements SpeechToTextService {
         "no-speech":
           "No speech was detected. Tap the microphone to try again, or type your answer.",
       };
-      if (e.error !== "aborted")
-        onError(
+      onError(
           messages[e.error] ||
             "Speech input stopped. Your words are kept; you can edit them or try again.",
           e.error,

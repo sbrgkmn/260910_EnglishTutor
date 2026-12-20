@@ -285,3 +285,15 @@ test("stalled audio startup releases the pending request within twelve seconds",
   await rejected;
   assert.equal(signal?.aborted, true);
 });
+
+test("timed voice endpoint returns audio and alignment without provider metadata", async (t) => {
+  const alignment = { characters: ["m", "e"], character_start_times_seconds: [0, 0.1], character_end_times_seconds: [0.1, 0.2] };
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.match(url, /\/with-timestamps\?/);
+    assert.equal(new Headers(init.headers).get("accept"), "application/json");
+    return Response.json({ audio_base64: "SUQz", alignment, secret: config.apiKey });
+  });
+  const result = await handleTts(new Request("https://example.com/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: "Me", guardianAcknowledged: true, timing: true }) }), config);
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), { audio: "SUQz", alignment });
+});

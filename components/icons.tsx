@@ -10,6 +10,7 @@ import {
   PawPrint,
   Smile,
   Sun,
+  Sparkles,
   Users,
 } from "lucide-react";
 const icons = {
@@ -25,6 +26,7 @@ const icons = {
   smile: Smile,
   sun: Sun,
   people: Users,
+  sparkles: Sparkles,
 };
 export function TopicIcon({
   name,

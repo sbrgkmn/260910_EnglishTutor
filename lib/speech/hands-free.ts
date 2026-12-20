@@ -1,15 +1,17 @@
 import { BrowserSpeechToText } from "./browser";
 import { sharedAudioContext } from "./audio-context";
+import { VoiceActivity, VOICE_SAMPLE_MS } from "./voice-activity";
 import type { SpeechInputSession, SpeechToTextService } from "./types";
 
 export const SILENCE_MS = 3000;
-export type MicrophoneStatus = "idle" | "starting" | "listening" | "reconnecting";
+export type MicrophoneStatus = "idle" | "starting" | "listening" | "reconnecting" | "transcribing";
 export type MicrophoneDiagnostic = { event: string; detail?: string };
 export class SilenceGate {
   private lastActivity: number | null = null;
+  constructor(private readonly silenceMs = SILENCE_MS) {}
   activity(now: number) { this.lastActivity = now; }
   ready(now: number, text: string) {
-    return !!text.trim() && this.lastActivity !== null && now - this.lastActivity >= SILENCE_MS;
+    return !!text.trim() && this.lastActivity !== null && now - this.lastActivity >= this.silenceMs;
   }
 }
 export function handsFreeSupported() {
@@ -17,18 +19,20 @@ export function handsFreeSupported() {
     !!(window.AudioContext || (window as Window & { webkitAudioContext?: unknown }).webkitAudioContext) &&
     !!navigator.mediaDevices?.getUserMedia && new BrowserSpeechToText().supported();
 }
+export type ListeningCallbacks = {
+  onText(text: string): void;
+  onSpeaking(speaking: boolean): void;
+  onComplete(text: string): void;
+  onError(message: string, code?: string): void;
+  onStatus?(status: MicrophoneStatus): void;
+  onLevel?(level: number): void;
+  onDiagnostic?(event: MicrophoneDiagnostic): void;
+};
 export async function listenHandsFree(
-  callbacks: {
-    onText(text: string): void;
-    onSpeaking(speaking: boolean): void;
-    onComplete(text: string): void;
-    onError(message: string): void;
-    onStatus?(status: MicrophoneStatus): void;
-    onLevel?(level: number): void;
-    onDiagnostic?(event: MicrophoneDiagnostic): void;
-  },
+  callbacks: ListeningCallbacks,
   signal: AbortSignal,
   input: SpeechToTextService = new BrowserSpeechToText(),
+  options: { silenceMs?: number; networkRetries?: number } = {},
 ) {
   let stream: MediaStream | undefined;
   let context: AudioContext | undefined;
@@ -43,20 +47,35 @@ export async function listenHandsFree(
   let finalizing = false;
   let epoch = 0;
   let retries = 0;
+  let recognitionStarted = false;
+  let endedWithoutSpeech = false;
+  let quickEnds = 0;
+  let recoveringCapture = false;
+  let captureRetries = 0;
   let committed = "";
   let segment = "";
-  let lastLoud = -Infinity;
+  let lastWordsAt = -Infinity;
+  const activity = new VoiceActivity();
   let lastResult = performance.now();
   let startedAt = lastResult;
   let loudMs = 0;
   let speaking = false;
   let resuming = false;
-  let noiseFloor = 0.003;
   let lastMeter = 0;
   let mutedSince: number | null = null;
-  const gate = new SilenceGate();
+  const silenceMs = options.silenceMs ?? SILENCE_MS;
+  const gate = new SilenceGate(silenceMs);
+  const words = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim();
   const text = () => [committed, segment].filter(Boolean).join(" ").trim().slice(0, 1000);
   const diagnostic = (event: string, detail?: string) => callbacks.onDiagnostic?.({ event, detail });
+  const releaseCapture = () => {
+    source?.disconnect?.();
+    analyser?.disconnect?.();
+    source = undefined;
+    analyser = undefined;
+    stream?.getTracks().forEach((track) => track.stop());
+    stream = undefined;
+  };
   const cleanup = () => {
     epoch++;
     clearInterval(sampleTimer);
@@ -65,12 +84,7 @@ export async function listenHandsFree(
     clearTimeout(finishTimer);
     recognition?.cancel();
     recognition = null;
-    source?.disconnect?.();
-    analyser?.disconnect?.();
-    source = undefined;
-    analyser = undefined;
-    stream?.getTracks().forEach((track) => track.stop());
-    stream = undefined;
+    releaseCapture();
     callbacks.onStatus?.("idle");
     callbacks.onLevel?.(0);
     callbacks.onSpeaking(false);
@@ -82,11 +96,11 @@ export async function listenHandsFree(
     diagnostic("cancelled");
     cleanup();
   };
-  const fail = (message: string) => {
+  const fail = (message: string, code?: string) => {
     if (done) return;
     done = true;
     cleanup();
-    callbacks.onError(message);
+    callbacks.onError(message, code);
   };
   const complete = () => {
     if (done) return;
@@ -109,13 +123,7 @@ export async function listenHandsFree(
     if (signal.aborted) abort();
     work.then((value) => finish(undefined, value), (error) => finish(error));
   });
-  const restart = (reason: string, counted = true, delay = 500) => {
-    if (done || finalizing || restartTimer) return;
-    diagnostic("recognition-restart", reason);
-    if (counted && ++retries > 2) {
-      fail("The microphone stopped sending words. Tap Speak to reconnect, or finish your answer by typing.");
-      return;
-    }
+  const resetRecognition = () => {
     epoch++;
     clearTimeout(startTimer);
     recognition?.cancel();
@@ -123,6 +131,22 @@ export async function listenHandsFree(
     committed = text();
     segment = "";
     loudMs = 0;
+  };
+  const restart = (reason: string, counted = true, delay = 500) => {
+    if (done || finalizing || restartTimer || recoveringCapture) return;
+    diagnostic("recognition-restart", reason);
+    if (counted && ++retries > (reason === "network" ? options.networkRetries ?? 2 : 2)) {
+      // Reopening recognition alone does not repair a stale capture route.
+      // Try a fresh stream when sound was detected but no words arrived.
+      if (reason === "sound-without-words" && captureRetries < 1) {
+        retries = 0;
+        void recoverCapture(reason);
+        return;
+      }
+      fail("The microphone stopped sending words. Tap Speak to reconnect, or finish your answer by typing.", reason);
+      return;
+    }
+    resetRecognition();
     callbacks.onStatus?.("reconnecting");
     restartTimer = setTimeout(() => {
       restartTimer = undefined;
@@ -133,9 +157,12 @@ export async function listenHandsFree(
     if (done || finalizing) return;
     const current = ++epoch;
     startedAt = lastResult = performance.now();
+    recognitionStarted = false;
+    endedWithoutSpeech = false;
     diagnostic("recognition-starting");
     const ready = () => {
       if (done || current !== epoch) return;
+      recognitionStarted = true;
       clearTimeout(startTimer);
       callbacks.onStatus?.("listening");
     };
@@ -149,11 +176,16 @@ export async function listenHandsFree(
         onText(value) {
           if (done || current !== epoch) return;
           ready();
-          if (value !== segment) gate.activity(performance.now());
+          if (words(value) !== words(segment)) {
+            lastWordsAt = performance.now();
+            gate.activity(lastWordsAt);
+          }
           segment = value;
           lastResult = performance.now();
           loudMs = 0;
           retries = 0;
+          quickEnds = 0;
+          captureRetries = 0;
           diagnostic("words-received");
           callbacks.onText(text());
         },
@@ -161,16 +193,23 @@ export async function listenHandsFree(
           if (done || current !== epoch) return;
           diagnostic("recognition-error", code || "unknown");
           if (finalizing && text()) { complete(); return; }
-          if (code === "no-speech") return;
-          if (code === "network" || code === "audio-capture" || code === "aborted") restart(code, true, 1000);
-          else fail(message);
+          if (code === "no-speech") { endedWithoutSpeech = true; return; }
+          if (code === "audio-capture") { void recoverCapture("audio-capture"); }
+          else if (code === "network" || code === "aborted") restart(code, true, 1000);
+          else fail(message, code);
         },
         onEnd() {
           if (done || current !== epoch) return;
           recognition = null;
           clearTimeout(startTimer);
           if (finalizing) { complete(); return; }
-          restart("recognition-ended", performance.now() - startedAt < 1000, 200);
+          // Browsers routinely end a silent recognition session. Only a
+          // failure before recognition actually starts consumes retries.
+          const shortEnd = performance.now() - startedAt < 1000;
+          if (shortEnd && !endedWithoutSpeech) quickEnds++;
+          else quickEnds = 0;
+          const unexpected = !endedWithoutSpeech && (!recognitionStarted || (shortEnd && (loudMs > 0 || quickEnds > 3)));
+          restart("recognition-ended", unexpected, shortEnd ? Math.min(1200, 200 * Math.max(1, quickEnds)) : 200);
         },
       });
       if (done || current !== epoch) session.cancel();
@@ -179,16 +218,11 @@ export async function listenHandsFree(
       if (!done) restart("start-failed");
     }
   };
-  signal.addEventListener("abort", cancel, { once: true });
-  if (signal.aborted) { cancel(); return; }
-  callbacks.onStatus?.("starting");
-  diagnostic("microphone-starting");
-  try {
-    if (!handsFreeSupported()) throw new Error("Speech input is unavailable in this browser. Use typing, or open the link in Safari or Chrome.");
+  async function acquireCapture() {
     context = sharedAudioContext();
     if (!context) throw new Error("Tap Speak to enable your microphone.");
     const capture = navigator.mediaDevices.getUserMedia({ audio: {
-      echoCancellation: true, noiseSuppression: true, autoGainControl: true,
+      echoCancellation: true, noiseSuppression: true, autoGainControl: false, channelCount: 1,
     } }).then((result) => {
       // A permission prompt can resolve after cancellation or a startup timeout.
       if (done) result.getTracks().forEach((track) => track.stop());
@@ -204,23 +238,59 @@ export async function listenHandsFree(
     analyser.fftSize = 2048;
     source = context.createMediaStreamSource(stream);
     source.connect(analyser);
-    const samples = new Float32Array(analyser.fftSize);
+  }
+  async function recoverCapture(reason: string) {
+    if (done || finalizing || recoveringCapture) return;
+    if (++captureRetries > 2) {
+      fail("The microphone could not reconnect. Tap Speak to try again or type your answer.");
+      return;
+    }
+    recoveringCapture = true;
+    clearTimeout(restartTimer);
+    restartTimer = undefined;
+    resetRecognition();
+    releaseCapture();
+    mutedSince = null;
+    activity.resetAnswer();
+    callbacks.onStatus?.("reconnecting");
+    diagnostic("capture-reconnecting", reason);
+    try {
+      await acquireCapture();
+      if (done) return;
+      diagnostic("capture-reconnected");
+      recoveringCapture = false;
+      startRecognition();
+    } catch (error) {
+      if (!done) fail(error instanceof Error ? error.message : "The microphone could not reconnect. Tap Speak to try again.");
+    } finally {
+      recoveringCapture = false;
+    }
+  }
+  signal.addEventListener("abort", cancel, { once: true });
+  if (signal.aborted) { cancel(); return; }
+  callbacks.onStatus?.("starting");
+  diagnostic("microphone-starting");
+  try {
+    if (!handsFreeSupported()) throw new Error("Speech input is unavailable in this browser. Use typing, or open the link in Safari or Chrome.");
+    await acquireCapture();
+    if (done) return;
+    const samples = new Float32Array(analyser!.fftSize);
     startRecognition();
     if (done) return;
     sampleTimer = setInterval(() => {
-      if (done || finalizing) return;
+      if (done || finalizing || recoveringCapture) return;
       const now = performance.now();
       const tracks = stream?.getTracks() || [];
       if (tracks.some((track) => track.readyState === "ended")) {
         diagnostic("track-ended");
-        fail("Your microphone disconnected. Tap Speak to reconnect.");
+        void recoverCapture("track-ended");
         return;
       }
       if (tracks.some((track) => track.muted)) {
         mutedSince ??= now;
         if (now - mutedSince > 4000) {
           diagnostic("track-muted");
-          fail("Your phone paused the microphone. Tap Speak to reconnect.");
+          void recoverCapture("track-muted");
         }
         return;
       }
@@ -241,24 +311,26 @@ export async function listenHandsFree(
       }
       analyser!.getFloatTimeDomainData(samples);
       const rms = Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length);
-      const loud = rms > Math.max(0.012, noiseFloor * 3);
-      if (loud) {
+      if (activity.sample(rms, now)) {
         gate.activity(now);
-        lastLoud = now;
-        loudMs += 50;
-      } else noiseFloor = noiseFloor * 0.95 + rms * 0.05;
+        loudMs += VOICE_SAMPLE_MS;
+      }
       if (now - lastMeter >= 100) {
         lastMeter = now;
         callbacks.onLevel?.(Math.min(1, rms * 12));
       }
-      const active = now - lastLoud < 250;
+      const active = activity.speaking(now);
       if (active !== speaking) { speaking = active; callbacks.onSpeaking(active); }
-      if (gate.ready(now, text())) {
+      // Recognized words are stronger evidence of an unfinished sentence than
+      // a continuous sound. Even if room noise persists, finish a stable answer
+      // after a longer grace period without any new words.
+      const wordsStalled = !!text() && now - lastWordsAt >= silenceMs + 2000;
+      if (gate.ready(now, text()) || wordsStalled) {
         finalizing = true;
         clearInterval(sampleTimer);
         clearTimeout(restartTimer);
         clearTimeout(startTimer);
-        diagnostic("finishing-answer");
+        diagnostic("finishing-answer", wordsStalled ? "words-stable" : "voice-pause");
         // Do not wait forever when Safari fails to emit a final onend event.
         finishTimer = setTimeout(() => { diagnostic("finish-timeout"); complete(); }, 4500);
         if (recognition) recognition.stop();
@@ -267,9 +339,12 @@ export async function listenHandsFree(
         (loudMs >= 500 && now - lastResult >= 7000) ||
         (!text() && now - lastResult >= 20000)
       )) {
-        restart(loudMs >= 500 ? "sound-without-words" : "recognition-unresponsive");
+        const heardSound = loudMs >= 500;
+        // Quiet periods are normal, especially with young learners. Refresh
+        // a quiet recognizer without consuming its failure budget.
+        restart(heardSound ? "sound-without-words" : "recognition-unresponsive", heardSound || !recognitionStarted);
       }
-    }, 50);
+    }, VOICE_SAMPLE_MS);
   } catch (error) {
     if (done) { cleanup(); return; }
     diagnostic("microphone-error", error instanceof Error ? error.name : "unknown");

@@ -46,15 +46,17 @@ export async function structuredResponse(
       text: { format: { type: "json_schema", name, strict: true, schema } },
     }),
   });
-  if (!response.ok)
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    const exhausted = response.status === 429 && ["insufficient_quota", "credit_balance_exhausted"].includes(error?.error?.code);
     throw new ProviderError(
-      response.status === 429
-        ? "The tutor is busy. Please wait a moment and try again."
-        : response.status === 401
-          ? "The API key needs checking. Ask an adult to check the server settings."
-          : "The tutor could not connect. Please try again.",
+      exhausted ? "OpenAI project credits are exhausted. Choose Simulated demo or add credits in your OpenAI account."
+        : response.status === 429 ? "The tutor is busy. Please wait a moment and try again."
+        : response.status === 401 ? "The API key needs checking. Ask an adult to check the server settings."
+        : "The tutor could not connect. Please try again.",
       response.status === 429 ? 429 : 502,
     );
+  }
   const data = await response.json();
   if (data.status !== "completed")
     throw new ProviderError(

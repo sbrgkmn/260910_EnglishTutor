@@ -1,11 +1,15 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
   History,
   Star,
   ShieldCheck,
+  MessageCircle,
+  Gamepad2,
+  Settings,
+  Check,
   Trash2,
 } from "lucide-react";
 import { topics, getTopic } from "@/lib/tutor/topics";
@@ -13,6 +17,10 @@ import { TopicIcon } from "@/components/icons";
 import { Modal } from "@/components/modal";
 import { useTopicTool } from "@/components/use-topic-tool";
 import { TutorVoice } from "@/lib/voice";
+import { demoEngine } from "@/lib/tutor/demo";
+import { liveEngine } from "@/lib/tutor/liveEngine";
+import { talkTopics, resolveTalkTopic, getTalkTopic } from "@/lib/tutor/talkTopics";
+import type { Topic } from "@/lib/tutor/topics";
 import { spriteManifest } from "@/lib/teacher/spriteManifest";
 import { Game } from "@/components/game/Game";
 import { Conversation } from "@/components/conversation";
@@ -25,11 +33,23 @@ import {
   hasAcknowledgement,
   saveSession,
 } from "@/lib/storage";
-import { localReport, parseReport } from "@/lib/tutor/report";
+import { conversationReport } from "@/lib/tutor/report";
 export default function Home() {
   const [dev, setDev] = useState(false);
   const [initialTextMode, setInitialTextMode] = useState(false);
   const [voice] = useState(() => new TutorVoice());
+  const [talkVoice] = useState(() => new TutorVoice());
+  const [mode, setMode] = useState<"talk" | "play">("talk");
+  const [talkSelected, setTalkSelected] = useState("free");
+  const [liveAvailable, setLiveAvailable] = useState(false);
+  const [liveTalk, setLiveTalk] = useState(true);
+  const [sessionLive, setSessionLive] = useState(false);
+  const [sessionBackup, setSessionBackup] = useState(false);
+  const [setupStep, setSetupStep] = useState(0);
+  const [setupSettings, setSetupSettings] = useState(false);
+  const setupHeading = useRef<HTMLHeadingElement>(null);
+  const [speechBackup, setSpeechBackup] = useState(true);
+  const [activeTalk, setActiveTalk] = useState<Topic>(talkTopics[0]);
   const [selected, setSelected] = useState("animals");
   const [student, setStudent] = useState<Student>({
     name: "",
@@ -42,15 +62,18 @@ export default function Home() {
   const [guardian, setGuardian] = useState(false);
   const [ack, setAck] = useState(false);
   const [checked, setChecked] = useState(false);
-  const [configured, setConfigured] = useState<boolean | null>(null);
-  const [demo, setDemo] = useState(false);
   const [sessions, setSessions] = useState<SavedSession[]>([]);
   const [current, setCurrent] = useState<SavedSession | null>(null);
   const [notice, setNotice] = useState("");
   const [formError, setFormError] = useState("");
   const [deletePrompt, setDeletePrompt] = useState(false);
-  const topic = getTopic(selected)!;
-  useTopicTool(setSelected, view === "home");
+  useTopicTool((id) => {
+    setMode("play"); setSelected(id);
+    if (setupStep >= 2) setSetupStep(3);
+  }, view === "home");
+  useEffect(() => {
+    if (view === "home" && setupStep > 0) setupHeading.current?.focus({ preventScroll: true });
+  }, [setupStep, view]);
   useEffect(() => {
     setDev(new URLSearchParams(window.location.search).get("dev") === "true");
     setInitialTextMode(
@@ -60,26 +83,14 @@ export default function Home() {
       setAck(hasAcknowledgement());
       setSessions(getSessions());
     } catch {
-      setNotice(
-        "Browser storage is unavailable or unreadable. New practice can still run, but history may not save.",
-      );
+      setNotice("Browser storage is unavailable or unreadable. New practice can still run, but history may not save.");
     }
     fetch("/api/tutor", { signal: AbortSignal.timeout(5000) })
-      .then((r) => {
-        if (!r.ok) throw new Error();
-        return r.json();
-      })
-      .then((d) => {
-        setConfigured(d.configured);
-        setDemo(!d.configured);
-      })
-      .catch(() => {
-        setConfigured(false);
-        setDemo(true);
-        setNotice("Could not check the AI connection. Demo mode is selected.");
-      });
+      .then((response) => response.ok ? response.json() : null)
+      .then((settings) => setLiveAvailable(settings?.configured === true))
+      .catch(() => {});
   }, []);
-  function start() {
+  function advanceProfile() {
     setFormError("");
     if (!/^[\p{L}\p{M}'’-]{1,24}$/u.test(student.name.trim())) {
       setFormError(
@@ -88,13 +99,17 @@ export default function Home() {
       return;
     }
     setStudent({ ...student, name: student.name.trim() });
+    setSetupStep(1);
+  }
+  function start(topicId: string) {
+    if (mode === "talk") setTalkSelected(topicId);
+    else setSelected(topicId);
     if (!ack) {
       setGuardian(true);
       return;
     }
     setNotice("");
-    voice.unlock();
-    setView("conversation");
+    beginSession(topicId);
   }
   function accept() {
     if (!checked) return;
@@ -107,44 +122,27 @@ export default function Home() {
       );
     }
     setGuardian(false);
-    voice.unlock();
+    beginSession(mode === "talk" ? talkSelected : selected);
+  }
+  function beginSession(topicId: string) {
+    const useLive = liveAvailable && liveTalk;
+    setSessionLive(useLive);
+    setSessionBackup(liveAvailable && speechBackup && (mode === "play" || useLive));
+    if (mode === "talk") {
+      setActiveTalk(resolveTalkTopic(topicId));
+      talkVoice.unlock();
+    } else voice.unlock();
+    setSetupStep(3);
     setView("conversation");
   }
-  async function finish(turns: Turn[], duration: number) {
-    let report = localReport(student, topic, turns, duration, demo);
+  function finish(turns: Turn[], duration: number) {
+    const report = conversationReport(student, activeTalk, turns, duration, !sessionLive);
     let message = "";
-    if (!demo && turns.some((t) => t.role === "user")) {
-      try {
-        const res = await fetch("/api/report", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: AbortSignal.timeout(50000),
-          body: JSON.stringify({
-            student,
-            topicId: topic.id,
-            turns,
-            duration,
-            demo,
-            guardianAcknowledged: ack,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error();
-        report = parseReport(data, {
-          topic: topic.title,
-          level: student.level,
-          duration,
-        });
-      } catch {
-        message =
-          "The AI summary wasn’t available. Here is a local recap of your conversation.";
-      }
-    }
     const session: SavedSession = {
       id: crypto.randomUUID(),
       date: new Date().toISOString(),
       student,
-      topicId: topic.id,
+      topicId: activeTalk.id,
       turns,
       report,
     };
@@ -179,7 +177,7 @@ export default function Home() {
           className="brand"
           href="/"
           onClick={(e) => {
-            if (view === "conversation") voice.cancel();
+            if (view === "conversation") { voice.cancel(); talkVoice.cancel(); }
             e.preventDefault();
             setView("home");
             setNotice("");
@@ -204,103 +202,117 @@ export default function Home() {
         )}
       </header>
       {view === "home" && (
-        <main className="start-screen">
-          <figure className="start-portrait">
-            <img
-              src={spriteManifest.poses.neutral[0].src}
-              alt="The teacher whose lessons inspire your AI English tutor"
-            />
-            <figcaption>
-              AI English practice, inspired by your teacher.
-            </figcaption>
-          </figure>
-          <form
-            className="start-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              start();
-            }}
-          >
-            <h1>
-              A little adventure
-              <br className="desktop-break" /> in English.
-            </h1>
-            <label htmlFor="nickname">Nickname</label>
-            <input
-              id="nickname"
-              autoComplete="off"
-              placeholder="What should we call you?"
-              required
-              maxLength={24}
-              value={student.name}
-              onChange={(e) => setStudent({ ...student, name: e.target.value })}
-            />
-            <div className="profile-fields">
-              <label>
-                Age
-                <select
-                  value={student.age}
-                  onChange={(e) =>
-                    setStudent({ ...student, age: Number(e.target.value) })
-                  }
-                >
-                  {[7, 8, 9, 10, 11, 12].map((age) => (
-                    <option key={age}>{age}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                English level
-                <select
-                  value={student.level}
-                  onChange={(e) =>
-                    setStudent({ ...student, level: e.target.value as Level })
-                  }
-                >
-                  <option>A1</option>
-                  <option>A2</option>
-                  <option>B1</option>
-                </select>
-              </label>
-            </div>
-            <fieldset className="topic-picker">
-              <legend>Choose a topic</legend>
-              <div className="compact-topics">
-                {topics.map((t) => (
-                  <button
-                    type="button"
-                    key={t.id}
-                    className={`compact-topic ${selected === t.id ? "selected" : ""}`}
-                    aria-pressed={selected === t.id}
-                    onClick={() => setSelected(t.id)}
-                  >
-                    <TopicIcon name={t.icon} size={19} />
-                    {t.title}
-                  </button>
-                ))}
+        <main className="guided-setup">
+          <div className="setup-teacher">
+            <img src={spriteManifest.poses.neutral[0].src} alt="Your English practice teacher" />
+          </div>
+          <section className="setup-card" aria-labelledby="setup-heading">
+            <div className="setup-topline">
+              <button type="button" className="quiet setup-back" onClick={() => { setFormError(""); setSetupStep((step) => Math.max(0, step - 1)); }} disabled={setupStep === 0} aria-label="Previous question"><ArrowLeft size={19} /> Back</button>
+              <div className="setup-progress" role="progressbar" aria-label="Setup progress" aria-valuemin={0} aria-valuemax={4} aria-valuenow={setupStep + 1}>
+                {[0, 1, 2, 3].map((step) => <span key={step} className={step <= setupStep ? "filled" : ""} />)}
               </div>
-            </fieldset>
-            {formError && (
-              <p className="error" role="alert">
-                {formError}
-              </p>
+              <button className="quiet setup-settings" type="button" onClick={() => setSetupSettings(true)} aria-label="Practice settings" title="Practice settings"><Settings size={20} /></button>
+            </div>
+            {setupStep === 0 && (
+              <form className="setup-question" onSubmit={(e) => { e.preventDefault(); advanceProfile(); }}>
+                <h1 id="setup-heading" ref={setupHeading} tabIndex={-1}>Hi! What's your nickname?</h1>
+                <input id="nickname" aria-label="Nickname" autoComplete="off" placeholder="Your nickname" required maxLength={24} value={student.name} onChange={(e) => setStudent({ ...student, name: e.target.value })} />
+                <fieldset className="setup-age">
+                  <legend>How old are you?</legend>
+                  <div className="age-choices">
+                    {[7, 8, 9, 10, 11, 12].map((age) => (
+                      <button key={age} type="button" className={`setup-choice ${student.age === age ? "chosen" : ""}`} aria-pressed={student.age === age} onClick={() => setStudent({ ...student, age })}>{age}</button>
+                    ))}
+                  </div>
+                </fieldset>
+                {formError && <p className="error" role="alert">{formError}</p>}
+                <button className="primary setup-continue" type="submit">Continue <ArrowRight size={20} /></button>
+              </form>
             )}
-            <button
-              className="primary start-talking"
-              disabled={configured === null}
-            >
-              Start talking <ArrowRight size={19} />
-            </button>
-          </form>
+            {setupStep === 1 && (
+              <div className="setup-question">
+                <h1 id="setup-heading" ref={setupHeading} tabIndex={-1}>How much English do you know?</h1>
+                <div className="setup-levels" role="group" aria-label="English level">
+                  {([{ id: "A1", title: "A little", description: "Simple words and short sentences" }, { id: "A2", title: "Some English", description: "I can talk about everyday things" }, { id: "B1", title: "Quite a lot", description: "I can tell stories and explain ideas" }] as const).map((level) => (
+                    <button key={level.id} type="button" className="setup-choice level-choice" onClick={() => { setStudent({ ...student, level: level.id }); setSetupStep(2); }}>
+                      <span className={`setup-level-badge level-${level.id.toLowerCase()}`}>{level.id}</span>
+                      <span className="choice-copy"><strong>{level.title}</strong><small>{level.description}</small></span>
+                      <ArrowRight size={20} className="choice-arrow" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {setupStep === 2 && (
+              <div className="setup-question">
+                <h1 id="setup-heading" ref={setupHeading} tabIndex={-1}>What shall we do today?</h1>
+                <div className="setup-modes" role="group" aria-label="Learning mode">
+                  <button className="setup-choice mode-choice" onClick={() => { setMode("talk"); setSetupStep(3); }}>
+                    <span className="setup-mode-icon mint"><MessageCircle size={30} /></span>
+                    <span className="choice-copy"><strong>Let's Talk</strong><small>Chat with your teacher</small></span>
+                    <ArrowRight size={20} className="choice-arrow" />
+                  </button>
+                  <button className="setup-choice mode-choice" onClick={() => { setMode("play"); setSetupStep(3); }}>
+                    <span className="setup-mode-icon peach"><Gamepad2 size={30} /></span>
+                    <span className="choice-copy"><strong>Play &amp; Learn</strong><small>Explore pictures and answer questions</small></span>
+                    <ArrowRight size={20} className="choice-arrow" />
+                  </button>
+                </div>
+              </div>
+            )}
+            {setupStep === 3 && (
+              <div className="setup-question">
+                <h1 id="setup-heading" ref={setupHeading} tabIndex={-1}>What would you like to {mode === "talk" ? "talk about" : "explore"}?</h1>
+                <div className="setup-topics" role="group" aria-label="Choose a topic">
+                  {(mode === "talk" ? talkTopics : topics).map((topic) => (
+                    <button type="button" key={topic.id} className={`setup-choice topic-choice ${(mode === "talk" ? talkSelected : selected) === topic.id ? "chosen-topic" : ""}`} onClick={() => start(topic.id)}>
+                      <span className={`setup-topic-icon ${topic.color}`}><TopicIcon name={topic.icon} size={23} /></span>
+                      <strong>{topic.id === "free" ? "Anything!" : topic.title}</strong>
+                      <ArrowRight size={16} className="choice-arrow" />
+                    </button>
+                  ))}
+                </div>
+                <p className="setup-data-note">{mode === "talk" && !(liveAvailable && liveTalk) ? "Simulated practice" : liveAvailable && (mode === "play" || liveTalk) ? `Answers go to OpenAI for ${mode === "talk" ? "conversation" : "feedback"}${speechBackup ? " and speech backup" : ""}.` : "Guided practice"}</p>
+              </div>
+            )}
+          </section>
         </main>
       )}
-      {view === "conversation" && (
+      {setupSettings && (
+        <Modal title="Practice settings" onClose={() => setSetupSettings(false)}>
+          {liveAvailable && (
+            <>
+              <label className="engine-select">Conversation engine
+                <select value={liveTalk ? "live" : "demo"} onChange={(e) => setLiveTalk(e.target.value === "live")}>
+                  <option value="live">Live AI (OpenAI)</option>
+                  <option value="demo">Simulated demo</option>
+                </select>
+              </label>
+              <label className="check-label">
+                <input type="checkbox" checked={speechBackup} onChange={(e) => setSpeechBackup(e.target.checked)} />
+                <span>Use OpenAI speech backup if browser recognition fails. Short answers are sent for transcription and are never saved by Starkids.</span>
+              </label>
+            </>
+          )}
+          <label className="check-label">
+            <input type="checkbox" checked={initialTextMode} onChange={(e) => setInitialTextMode(e.target.checked)} />
+            <span>Start with typing</span>
+          </label>
+          <button className="primary full-width" onClick={() => setSetupSettings(false)}><Check size={18} /> Done</button>
+        </Modal>
+      )}
+      {view === "conversation" && mode === "talk" && (
+        <Conversation student={student} topic={activeTalk} voice={talkVoice} engine={sessionLive ? liveEngine : demoEngine} demo={!sessionLive} speechBackup={sessionBackup} dev={dev} initialTextMode={initialTextMode} onEnd={finish} />
+      )}
+      {view === "conversation" && mode === "play" && (
         <Game
           key={`${selected}-${student.level}`}
           topicId={selected}
           student={student}
           voice={voice}
           initialTextMode={initialTextMode}
+          speechBackup={sessionBackup}
           dev={dev}
           onWorkshopChange={(topicId, level) => {
             setSelected(topicId);
@@ -326,7 +338,6 @@ export default function Home() {
           </button>
           <div className="history-heading">
             <div>
-              <span className="eyebrow">YOUR LITTLE STEPS FORWARD</span>
               <h1>My practice</h1>
               <p>Your last 20 conversations, saved in this browser.</p>
             </div>
@@ -354,9 +365,9 @@ export default function Home() {
                   }}
                 >
                   <span
-                    className={`topic-icon ${getTopic(s.topicId)?.color || "mint"}`}
+                    className={`topic-icon ${(getTalkTopic(s.topicId) ?? getTopic(s.topicId))?.color || "mint"}`}
                   >
-                    <TopicIcon name={getTopic(s.topicId)?.icon || "chat"} />
+                    <TopicIcon name={(getTalkTopic(s.topicId) ?? getTopic(s.topicId))?.icon || "chat"} />
                   </span>
                   <span>
                     <strong>{s.report.topic}</strong>
@@ -413,13 +424,10 @@ export default function Home() {
               clear them in My practice.
             </li>
             <li>
-              Live AI messages are sent to OpenAI to generate replies. The app
-              does not store them on its server. Provider retention policies may
-              apply.
+              Let’s Talk offers a local simulated conversation. When Live AI is selected, conversation text is sent to OpenAI. Configured speech and picture feedback may use the existing providers.
             </li>
             <li>
-              The app never records or saves microphone audio. Browser speech
-              recognition may send audio to the browser provider for processing.
+              Browser speech recognition may send audio to the browser provider. With the optional OpenAI speech backup, the app captures short answers in memory and sends them to OpenAI for transcription. Starkids does not save microphone audio.
               The tutor uses a synthetic voice. When custom voice is enabled,
               tutor text is sent to ElevenLabs to generate speech.
             </li>

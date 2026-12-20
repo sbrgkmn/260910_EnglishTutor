@@ -3,6 +3,7 @@ import { handleAnswer } from "../lib/activities/handleAnswer";
 import { handleTts, voiceSettings } from "../lib/voice/server";
 import { handleTutor } from "../lib/tutor/handleTutor";
 import { handleReport } from "../lib/tutor/handleReport";
+import { handleTranscription } from "../lib/speech/server-transcribe";
 type Env = {
   ASSETS: { fetch(request: Request): Promise<Response> };
   OPENAI_API_KEY?: string;
@@ -45,6 +46,10 @@ export default {
           : request.method === "POST"
             ? await handleTts(request, voice)
             : Response.json({ error: "Method not allowed." }, { status: 405 });
+    } else if (url.pathname === "/api/transcribe") {
+      response = request.method === "POST"
+        ? await handleTranscription(request, env.OPENAI_API_KEY)
+        : Response.json({ error: "Method not allowed." }, { status: 405 });
     } else if (
       url.pathname === "/api/tutor" ||
       url.pathname === "/api/report"

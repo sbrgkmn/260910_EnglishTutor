@@ -145,3 +145,53 @@ test("server rejects cross-origin and malformed requests, and exposes missing co
     if (originalKey !== undefined) process.env.OPENAI_API_KEY = originalKey;
   }
 });
+
+test("live conversation uses structured cues and rejects invented corrections", async (t) => {
+  t.mock.method(globalThis, "fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const payload = JSON.parse(String(init?.body));
+    assert.equal(payload.text.format.name, "conversation_reply");
+    assert.equal(payload.store, false);
+    return Response.json({ status: "completed", output: [{ content: [{ type: "output_text", text: JSON.stringify({
+      message: "Dolphins are clever! Where do they live?",
+      corrections: [{ original: "I likes cats", corrected: "I like cats" }],
+      newVocabulary: ["clever", "toppings"],
+      cue: { topicId: "animals", questionId: "habitat", question: "Where do they live?", help: "Nerede yaşarlar?", expression: "happy", subject: "dolphins" },
+    }) }] }] });
+  });
+  const old = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = "test-only";
+  try {
+    const response = await tutorPost(request({ ...base, conversation: true, turns: [{ role: "assistant", content: "What animal do you like?" }, { role: "user", content: "I like dolphins." }] }));
+    assert.equal(response.status, 200);
+    const reply = await response.json();
+    assert.equal(reply.cue.help, "Nerede yaşarlar?");
+    assert.deepEqual(reply.corrections, []);
+    assert.deepEqual(reply.newVocabulary, ["clever"]);
+    assert.equal(reply.mode, "ai");
+  } finally { if (old === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = old; }
+});
+
+test("speech backup validates acknowledgement and sends audio only to the server-side provider", async (t) => {
+  const { handleTranscription } = await import("../lib/speech/server-transcribe");
+  const send = (acknowledged: boolean, origin = "http://localhost:3000") => {
+    const form = new FormData();
+    form.set("guardianAcknowledged", String(acknowledged));
+    form.set("audio", new Blob(["synthetic"], { type: "audio/webm" }), "answer.webm");
+    return handleTranscription(new Request("http://localhost:3000/api/transcribe", { method: "POST", body: form, headers: { Origin: origin } }), "test-key");
+  };
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (url: string, init: { headers: { Authorization: string }; body: FormData }) => {
+    calls++;
+    assert.equal(url, "https://api.openai.com/v1/audio/transcriptions");
+    assert.equal(init.headers.Authorization, "Bearer test-key");
+    assert.equal(init.body.get("model"), "gpt-transcribe");
+    assert.ok(init.body.get("file") instanceof File);
+    return Response.json({ text: " I like cats. " });
+  });
+  assert.equal((await send(false)).status, 400);
+  assert.equal((await send(true, "https://example.com")).status, 400);
+  const response = await send(true);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { text: "I like cats." });
+  assert.equal(calls, 1);
+});

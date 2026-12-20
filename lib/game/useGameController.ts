@@ -3,7 +3,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Level, TutorState, Turn } from "../types";
 import type { VoiceProvider } from "../voice/types";
 import { speechSentences } from "../voice";
-import { handsFreeSupported, listenHandsFree, type MicrophoneStatus, type MicrophoneDiagnostic } from "../speech/hands-free";
+import { handsFreeSupported, listenHandsFree, type MicrophoneStatus, type MicrophoneDiagnostic, type ListeningCallbacks } from "../speech/hands-free";
+import { canUseSpeechBackup, listenRecordedAnswer, speechBackupSupported } from "../speech/cloud-capture";
+import type { MouthShape } from "../voice/visemes";
 import { activateAudioContext } from "../speech/audio-context";
 import { generateActivity } from "../activities/generateActivity";
 import { evaluateAnswer } from "../activities/evaluateAnswer";
@@ -19,6 +21,7 @@ export function useGameController({
   age,
   voice,
   initialTextMode,
+  speechBackup = false,
   onExit,
 }: {
   level: Level;
@@ -26,6 +29,7 @@ export function useGameController({
   age: number;
   voice: VoiceProvider;
   initialTextMode: boolean;
+  speechBackup?: boolean;
   onExit: () => void;
 }) {
   const [game, setGame] = useState(() =>
@@ -47,6 +51,10 @@ export function useGameController({
   const [listening, setListening] = useState(false);
   const [micStatus, setMicStatus] = useState<MicrophoneStatus>("idle");
   const [micLevel, setMicLevel] = useState(0);
+  const [usingBackup, setUsingBackup] = useState(false);
+  const [voiceLevel, setVoiceLevel] = useState<number | undefined>();
+  const [mouthShape, setMouthShape] = useState<MouthShape | undefined>();
+  const spokenDraft = useRef("");
   const [hearing, setHearing] = useState(false);
   const [micDiagnostics, setMicDiagnostics] = useState<(MicrophoneDiagnostic & { time: string })[]>([]);
   const [draft, setDraft] = useState("");
@@ -67,6 +75,7 @@ export function useGameController({
   async function speak(text: string, token: number) {
     if (!live.current || token !== run.current) return;
     spokenText.current = text;
+    setVoiceLevel(undefined); setMouthShape(undefined);
     setSentence(speechSentences(text)[0] || text);
     setState("THINKING");
     setTurns((t) => [...t, { role: "assistant", content: text }]);
@@ -84,7 +93,10 @@ export function useGameController({
         onSentence: (s) => {
           if (live.current && token === run.current) setSentence(s);
         },
+        onAudioLevel: (value) => { if (live.current && token === run.current) setVoiceLevel(value); },
+        onMouthShape: (value) => { if (live.current && token === run.current) setMouthShape(value); },
         onFallback: () => {
+          setVoiceLevel(undefined); setMouthShape(undefined);
           if (live.current) setNotice("Using the browser voice for now.");
         },
       });
@@ -130,7 +142,7 @@ export function useGameController({
     busy.current = true;
     input.current?.abort();
     setListening(false);
-    setDraft("");
+    setDraft(""); spokenDraft.current = "";
     const token = ++run.current;
     const current = gameRef.current;
     const q = current.activity.questions[current.index];
@@ -213,8 +225,8 @@ export function useGameController({
     live.current = true;
     const token = ++run.current;
     if (!handsFreeSupported()) {
-      setAuto(false);
-      setTextMode(true);
+      if (speechBackup && speechBackupSupported()) setUsingBackup(true);
+      else { setAuto(false); setTextMode(true); }
     }
     const opening = setTimeout(() => void ask(token), 0);
     const started = Date.now();
@@ -252,7 +264,7 @@ export function useGameController({
       !auto ||
       textMode ||
       game.completed ||
-      !handsFreeSupported()
+      !(handsFreeSupported() || (speechBackup && speechBackupSupported()))
     )
       return;
     const controller = new AbortController();
@@ -260,14 +272,14 @@ export function useGameController({
     const current = () => live.current && input.current === controller && !controller.signal.aborted;
     setListening(false);
     setMicStatus("starting");
-    void listenHandsFree(
-      {
-        onText: (text) => { if (current()) setDraft(text); },
+    const callbacks: ListeningCallbacks = {
+        onText: (text) => { if (current()) { setDraft(text); spokenDraft.current = text; } },
         onSpeaking: (value) => { if (current()) setHearing(value); },
         onStatus: (status) => {
           if (!current()) return;
           setMicStatus(status);
           setListening(status === "listening");
+          if (usingBackup && status === "listening") setNotice("");
         },
         onLevel: (level) => { if (current()) setMicLevel(level); },
         onDiagnostic: (event) => {
@@ -276,17 +288,23 @@ export function useGameController({
           }]);
         },
         onComplete: (text) => { if (current()) submitRef.current({ type: "speech", text }); },
-        onError: (message) => {
+        onError: (message, code) => {
           if (current()) {
+            if (!usingBackup && speechBackup && canUseSpeechBackup(code)) {
+              setUsingBackup(true);
+              controller.abort();
+              if (!spokenDraft.current.trim()) { setNotice("Reconnecting with OpenAI speech backup…"); return; }
+              message = "Your unfinished answer is ready to edit. Tap Speak for speech backup.";
+            }
             setAuto(false);
             setTextMode(true);
             setListening(false);
             setNotice(message);
           }
         },
-      },
-      controller.signal,
-    );
+    };
+    if (usingBackup) void listenRecordedAnswer(callbacks, controller.signal, 3000);
+    else void listenHandsFree(callbacks, controller.signal, undefined, { networkRetries: speechBackup ? 1 : 2 });
     return () => {
       controller.abort();
       if (input.current === controller) input.current = null;
@@ -295,7 +313,7 @@ export function useGameController({
       setMicLevel(0);
       setHearing(false);
     };
-  }, [auto, textMode, state, game.index, game.completed]);
+  }, [auto, textMode, state, game.index, game.completed, usingBackup, speechBackup]);
   useEffect(() => {
     if (game.activity.questions[game.index].type !== "memory" || game.completed)
       return;
@@ -317,7 +335,7 @@ export function useGameController({
     busy.current = true;
     commit(startGame(activity, reset ? 0 : gameRef.current.stars));
     setFeedback(null);
-    setDraft("");
+    setDraft(""); spokenDraft.current = "";
     await ask(run.current);
   }
   const fetchScene = useCallback(
@@ -383,6 +401,8 @@ export function useGameController({
     auto,
     micStatus,
     micLevel,
+    voiceLevel,
+    mouthShape,
     hearing,
     micDiagnostics,
     memoryHidden,
@@ -390,7 +410,7 @@ export function useGameController({
     fetchScene,
     submit: (a: StudentAnswer) => submitRef.current(a),
     toggleMic: () => {
-      if (!handsFreeSupported()) {
+      if (!handsFreeSupported() && !(speechBackup && speechBackupSupported())) {
         setTextMode(true);
         setNotice(
           "Your browser supports typing. Try Chrome to use the microphone.",

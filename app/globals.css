@@ -2200,3 +2200,297 @@ textarea::placeholder {
 @media(prefers-reduced-motion:reduce) {
   .teacher-sprite,.teacher-sprite.is-talking,.teacher-sprite .pose-front,.game-score strong,.tap-star,.target-retry {animation:none;transition:none;}
 }
+
+/* Two ways to practice, with the same Starkids portrait and palette. */
+.learning-modes {display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px;}
+.learning-modes button {display:flex;align-items:center;gap:10px;text-align:left;min-height:72px;padding:12px;border:1px solid #d9e2d5;border-radius:14px;background:#fffefa;color:var(--ink);}
+.learning-modes button.selected {background:#e7efe5;border-color:#356c5a;box-shadow:inset 0 0 0 1px #356c5a;}
+.learning-modes button svg {flex-shrink:0;color:#507d6c;}
+.learning-modes button span {display:grid;gap:4px;}
+.learning-modes strong {font-size:16px;line-height:1.2;}
+.learning-modes small {font-size:12px;line-height:1.3;color:#596d60;}
+.start-screen {grid-template-columns:280px minmax(0,460px);}
+
+/* Let's Talk: a focused call, with speech tools immediately below the teacher. */
+.call-screen {max-width:690px;margin:0 auto 32px;padding:0 16px;color:var(--ink);}
+.call-heading {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:2px 4px 12px;}
+.call-heading h1 {font-size:27px;font-weight:700;line-height:1.2;margin:0 0 4px;}
+.call-heading span {font-size:14px;color:#587365;}
+.call-time {display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end;}
+.call-time .call-demo {font-size:12px;color:#765d30;background:#f9edd3;border-radius:20px;padding:5px 9px;white-space:nowrap;}
+.call-stage {position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;padding:22px 24px 16px;background:linear-gradient(145deg,#f4f7ee,#e7eee3);border:1px solid #dde5d8;border-radius:24px;}
+.call-portrait {width:min(100%,272px);aspect-ratio:4/5;border-radius:26px;position:relative;}
+.call-portrait .teacher-sprite {width:100%;height:100%;border-radius:inherit;background:#fff9e9;box-shadow:0 0 0 4px #ffffffbc;}
+.call-portrait .teacher-sprite img {object-fit:contain;object-position:center;}
+.call-portrait .teacher-sprite:not(.is-talking):not(.pose-listening) {animation:teacher-breathe 5s ease-in-out infinite;}
+.call-wave {height:42px;display:flex;align-items:center;justify-content:center;gap:5px;margin-top:6px;}
+.call-wave span {width:4px;min-height:4px;max-height:38px;border-radius:9px;background:#9caf9e;transition:height .1s ease,background .2s;}
+.call-wave.wave-listening span {background:#3c8272;}
+.call-wave.wave-speaking span {background:#3c8272;animation:call-wave .85s ease-in-out infinite alternate;}
+@keyframes call-wave {from{transform:scaleY(.35)}to{transform:scaleY(1.55)}}
+.call-status {font-size:14px;font-weight:600;color:#547365;min-height:20px;}
+.call-caption {font-size:22px;font-weight:600;line-height:1.35;text-align:center;text-wrap:pretty;overflow-wrap:anywhere;max-width:570px;min-height:43px;display:grid;place-items:center;}
+.call-help {display:flex;align-items:center;gap:12px;background:#fffdf7;border:1px solid #d4dfce;border-radius:12px;padding:10px 12px;font-size:16px;line-height:1.4;}
+.call-help button {font-size:14px;flex-shrink:0;color:#2d7361;}
+.call-notice {text-align:center;font-size:14px;color:#805b37;line-height:1.45;}
+.call-controls {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:12px 0;}
+.call-action,.call-mic {border:1px solid #dce4d8;border-radius:14px;background:#fffefa;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:64px;padding:8px 4px;font-size:14px;font-weight:600;}
+.call-mic {background:#2d5e50;color:#fff;border-color:#2d5e50;}
+.call-mic.active {background:#457e70;}
+.call-action[aria-pressed=true] {color:#235c49;background:#e3eee3;border-color:#8cae98;}
+.call-input {display:flex;align-items:center;gap:8px;}
+.call-input input {flex:1;min-width:0;border-radius:12px;min-height:48px;font-size:16px;padding:10px 12px;background:white;border:1px solid #d4dfd2;}
+.call-input button {min-width:48px;height:48px;padding:0;border-radius:12px;display:grid;place-items:center;}
+.call-heard {text-align:center;font-size:15px;line-height:1.4;max-height:72px;overflow:auto;overflow-wrap:anywhere;}
+.call-footer {display:flex;align-items:center;gap:8px;padding-top:10px;}
+.call-footer .quiet {min-height:44px;font-size:14px;}
+.call-end {margin-left:auto;display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:10px 14px;background:#f5e4df;color:#943f33;border:1px solid #ebc7bd;border-radius:12px;font-size:14px;font-weight:650;}
+.recap-count {display:flex;gap:8px;align-items:center;color:#557365;font-weight:600;font-size:15px;margin:16px 0;}
+.recap-no-corrections {font-size:15px;margin:14px 0;}
+@media(max-width:650px) {
+  .start-screen {grid-template-columns:1fr;}
+  .learning-modes button {padding:9px;gap:7px;}
+  .learning-modes button svg {width:20px;}
+  .learning-modes strong {font-size:14px;}
+  .learning-modes small {font-size:12px;}
+  .call-screen {padding:0 12px;margin-bottom:16px;}
+  .call-heading {padding:4px 2px 10px;}
+  .call-heading h1 {font-size:24px;}
+  .call-time {gap:5px;flex-direction:column;align-items:flex-end;}
+  .call-stage {padding:16px 12px 14px;gap:6px;border-radius:20px;}
+  .call-portrait {width:min(100%,58vw,236px);border-radius:20px;}
+  .call-caption {font-size:19px;min-height:42px;}
+  .call-controls {gap:5px;padding:10px 0;}
+  .call-action,.call-mic {font-size:12px;min-height:59px;border-radius:11px;}
+  .call-footer {gap:2px;}
+  .call-footer .quiet {font-size:13px;padding:8px;}
+  .call-end {font-size:13px;padding:10px 9px;gap:5px;}
+}
+@media(max-width:360px) {
+  .learning-modes button svg {display:none;}
+  .call-end {font-size:12px;}
+  .call-footer .quiet {font-size:12px;gap:4px;}
+  .call-help {flex-direction:column;gap:2px;}
+}
+@media(prefers-reduced-motion:reduce) {
+  .call-portrait .teacher-sprite,.call-wave.wave-speaking span {animation:none!important;transition:none;}
+}
+.engine-select {display:grid;gap:7px;margin-top:14px;}
+.engine-select select {width:100%;}
+
+/* A call uses three main actions and a quiet secondary row. */
+.call-screen {max-width:640px;}
+.call-stage {padding:18px 20px 16px;gap:5px;}
+.call-portrait {width:min(100%,280px);}
+.call-wave {height:30px;margin-top:5px;}
+.call-controls {grid-template-columns:1.2fr 1fr 1fr;gap:9px;padding:12px 0 6px;}
+.call-controls .call-action,.call-controls .call-mic,.call-controls .call-end {flex-direction:row;gap:8px;min-height:50px;font-size:15px;font-weight:650;border-radius:13px;margin:0;}
+.call-controls .call-end {background:#f5e4df;color:#943f33;}
+.call-footer {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding-top:4px;}
+.call-footer .quiet {font-size:14px;gap:6px;padding:8px;}
+.call-footer .quiet[aria-pressed=true],.call-options .quiet[aria-pressed=true] {background:#e3eee3;color:#235c49;}
+.call-options {display:flex;justify-content:center;flex-wrap:wrap;gap:4px;padding:8px;margin-top:4px;background:#f3f6ef;border:1px solid #e0e6dc;border-radius:12px;}
+.call-options .quiet {font-size:13px;min-height:44px;gap:6px;}
+@media(max-width:650px) {
+  .call-stage {padding:14px 12px 12px;}
+  .call-portrait {width:min(100%,58vw,236px);}
+  .call-controls {gap:6px;padding-top:10px;}
+  .call-controls .call-action,.call-controls .call-mic,.call-controls .call-end {font-size:14px;min-height:48px;gap:5px;}
+  .call-footer .quiet {font-size:13px;padding:7px 3px;}
+}
+
+.teacher-motion {position:absolute;inset:0;z-index:1;overflow:hidden;border-radius:inherit;opacity:0;transition:opacity 180ms ease-in-out;}
+.teacher-motion.motion-visible {opacity:1;}
+.teacher-motion img {position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;}
+.teacher-motion .motion-rest {opacity:1;}
+.teacher-motion.speech-meter[data-mouth=round] .motion-round,.teacher-motion.speech-meter[data-mouth=open] .motion-open {opacity:1;}
+.teacher-motion.speech-loop .motion-round {animation:teacher-mouth-round 1.1s steps(1,end) infinite;}
+.teacher-motion.speech-loop .motion-open {animation:teacher-mouth-open 1.1s steps(1,end) infinite;}
+.teacher-motion.idle-blink .motion-blink {animation:teacher-blink 5.2s steps(1,end) infinite;}
+@keyframes teacher-mouth-round {0%,32%,72%,100% {opacity:0;} 15%,55% {opacity:1;}}
+@keyframes teacher-mouth-open {0%,48%,90%,100% {opacity:0;} 32%,72% {opacity:1;}}
+@keyframes teacher-blink {0%,92%,96%,100% {opacity:0;} 94% {opacity:1;}}
+.call-portrait .pose-listening {animation:teacher-listen 5s ease-in-out infinite;}
+@keyframes teacher-listen {0%,100% {transform:rotate(-1deg);} 45% {transform:rotate(-.2deg) translateY(1px);} 55% {transform:rotate(-1.4deg);}}
+@media(prefers-reduced-motion:reduce) {.teacher-motion {display:none;} .call-portrait .pose-listening {animation:none;}}
+.teacher-motion.speech-timed[data-mouth=closed] .motion-closed,
+.teacher-motion.speech-timed[data-mouth=round] .motion-round,
+.teacher-motion.speech-timed[data-mouth=open] .motion-open,
+.teacher-motion.speech-timed[data-mouth=wide] .motion-wide,
+.teacher-motion.speech-timed[data-mouth=fv] .motion-fv,
+.teacher-motion.speech-timed[data-mouth=th] .motion-th {opacity:1;}
+
+/* Keep the speaking portrait stable. Blend only the same aligned mouth area
+   while the rest of the face stays on the resting frame. */
+.teacher-motion .motion-rest {opacity:1;}
+.teacher-motion .motion-round,.teacher-motion .motion-open,
+.teacher-motion .motion-closed,.teacher-motion .motion-wide,
+.teacher-motion .motion-fv,.teacher-motion .motion-th {
+  -webkit-mask-image:radial-gradient(ellipse 24% 16% at 51% 43%,#000 55%,transparent 100%);
+  mask-image:radial-gradient(ellipse 24% 16% at 51% 43%,#000 55%,transparent 100%);
+  transition:opacity 65ms cubic-bezier(.22,.61,.36,1);
+}
+.teacher-motion .motion-blink {
+  -webkit-mask-image:radial-gradient(ellipse 28% 15% at 49% 27%,#000 60%,transparent 100%);
+  mask-image:radial-gradient(ellipse 28% 15% at 49% 27%,#000 60%,transparent 100%);
+  animation:teacher-soft-blink 5.6s ease-in-out infinite;
+}
+@keyframes teacher-soft-blink {0%,91%,96%,100%{opacity:0;}93%,94%{opacity:1;}}
+.teacher-sprite.is-talking {animation:teacher-speech-breathe 4.6s ease-in-out infinite;}
+@keyframes teacher-speech-breathe {0%,100%{transform:scale(1) rotate(-.15deg);}50%{transform:scale(1.009) rotate(.15deg);}}
+@media(prefers-reduced-motion:reduce) {.teacher-motion img,.teacher-sprite.is-talking {animation:none!important;transition:none;}}
+
+.speech-backup-option {margin:10px 0 14px;font-size:12px;line-height:1.45;}
+
+/* Guided setup, one short question at a time. */
+.guided-setup {
+  display:grid;
+  grid-template-columns:minmax(0,248px) minmax(0,460px);
+  align-items:center;
+  justify-content:center;
+  gap:40px;
+  max-width:900px;
+  padding:0 24px;
+  margin:32px auto 44px;
+}
+.setup-teacher img {
+  display:block;
+  width:100%;
+  aspect-ratio:4/5;
+  object-fit:contain;
+  border-radius:26px;
+  box-shadow:0 0 0 5px #e6eadd;
+  background:#fff9ee;
+}
+.setup-card {
+  min-width:0;
+  background:#fffefa;
+  border:1px solid #e1e7db;
+  border-radius:24px;
+  padding:22px 26px 26px;
+  box-shadow:0 8px 30px #223c3807;
+}
+.setup-topline {display:flex;align-items:center;gap:16px;margin:-5px -5px 23px;}
+.setup-back {color:#617467;min-width:70px;padding:8px 5px;}
+.setup-back:disabled {visibility:hidden;}
+.setup-settings,.session-more {padding:9px;min-height:44px;min-width:44px;color:#60746a;border-radius:12px;flex-shrink:0;}
+.setup-progress {display:flex;gap:5px;flex:1;justify-content:center;}
+.setup-progress span {height:5px;border-radius:6px;background:#e4e8df;flex:1;max-width:38px;}
+.setup-progress span.filled {background:#76a28d;}
+.setup-question {display:flex;flex-direction:column;gap:13px;animation:setup-enter .22s ease-out;}
+@keyframes setup-enter {from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+.setup-question h1 {font-size:clamp(24px,3vw,31px);font-weight:700;line-height:1.2;letter-spacing:-.035em;margin:0 0 6px;text-wrap:pretty;}
+.setup-question h1:focus {outline:none;}
+.setup-age legend {font-size:15px;font-weight:650;color:#4a6256;}
+.setup-question input {width:100%;min-height:52px;background:#fff;border:1px solid #d5dfd3;border-radius:12px;padding:12px 14px;font-size:17px;}
+.setup-age {border:0;margin:4px 0 0;padding:0;min-width:0;}
+.setup-age legend {margin-bottom:10px;}
+.age-choices {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;}
+.setup-choice {background:white;border:1px solid #dbe4d8;border-radius:14px;text-align:left;min-height:54px;display:flex;align-items:center;gap:12px;padding:12px;color:#294638;transition:background .15s,border-color .15s,transform .15s;}
+.setup-choice:hover {background:#edf4e9;border-color:#8aa893;}
+.setup-choice:active {transform:scale(.98);}
+.age-choices .setup-choice {justify-content:center;padding:8px;font-size:18px;font-weight:650;border-radius:11px;}
+.setup-choice.chosen {background:#e1eee3;border-color:#517c61;box-shadow:inset 0 0 0 1px #517c61;}
+.setup-continue {width:100%;justify-content:center;min-height:52px;margin-top:9px;border-radius:12px;}
+.setup-levels,.setup-modes {display:grid;gap:10px;}
+.level-choice {min-height:80px;}
+.mode-choice {min-height:96px;padding:15px;}
+.choice-copy {display:grid;gap:5px;flex:1;min-width:0;}
+.choice-copy strong {font-size:18px;font-weight:700;line-height:1.2;}
+.choice-copy small {font-size:13px;color:#607568;line-height:1.35;}
+.choice-arrow {margin-left:auto;flex-shrink:0;color:#6d8b78;}
+.setup-level-badge,.setup-mode-icon,.setup-topic-icon {flex-shrink:0;display:grid;place-items:center;border-radius:12px;}
+.setup-level-badge {width:44px;height:44px;font-size:16px;font-weight:700;}
+.level-a1 {background:#dcebdd;color:#416a4d;}
+.level-a2 {background:#faedce;color:#866624;}
+.level-b1 {background:#e7e1ef;color:#6a517e;}
+.setup-mode-icon {width:60px;height:60px;}
+.setup-topics {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;}
+.topic-choice {min-height:63px;padding:8px 10px;gap:9px;}
+.topic-choice strong {font-size:14px;font-weight:650;line-height:1.25;overflow-wrap:break-word;}
+.topic-choice.chosen-topic {border-color:#9cb99f;}
+.setup-topic-icon {width:37px;height:37px;}
+.setup-data-note {font-size:11px;line-height:1.4;text-align:center;color:#6e7d71;}
+.call-title {display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.call-title h1 {margin:0;font-size:23px;}
+.call-title .call-demo {font-size:12px;color:#765d30;background:#f9edd3;border-radius:20px;padding:5px 9px;white-space:nowrap;}
+.call-heading {padding:0 2px 8px;}
+.call-controls {grid-template-columns:1.4fr 1fr 1fr;}
+.call-options {margin:0 0 8px;}
+.game-top-actions {gap:11px;}
+.game-repeat {min-height:48px;padding:10px 18px;border:1px solid #d8e0d4;background:#fffefa;border-radius:14px;font-weight:650;}
+.game-repeat:hover {background:#ecf2e8;}
+.game-utilities {border-bottom:1px solid var(--line);}
+.game-utilities .quiet[aria-pressed=true] {background:#e3eee3;color:#235c49;}
+@media(max-width:700px) {
+  .guided-setup {max-width:460px;display:flex;flex-direction:column;gap:14px;margin:8px auto 24px;padding:0 14px;align-items:stretch;}
+  .setup-teacher {display:flex;justify-content:center;}
+  .setup-teacher img {width:112px;height:140px;border-radius:20px;}
+  .setup-card {padding:14px 17px 20px;border-radius:20px;}
+  .setup-topline {margin:0 -3px 12px;gap:10px;}
+  .setup-question {gap:11px;}
+  .setup-question h1 {font-size:25px;margin-bottom:5px;}
+  .level-choice {min-height:73px;padding:10px;}
+  .mode-choice {min-height:87px;padding:12px;}
+  .setup-topics {gap:7px;}
+  .topic-choice {padding:7px 8px;min-height:54px;gap:6px;}
+  .topic-choice strong {font-size:13px;}
+  .topic-choice .choice-arrow {display:none;}
+  .setup-topic-icon {width:34px;height:34px;}
+  .age-choices {gap:5px;}
+  .age-choices .setup-choice {min-height:48px;}
+  .call-title h1 {font-size:21px;}
+  .game-top-actions {gap:5px;}
+  .game-topline .session-more {min-width:40px;padding:7px;}
+  .game-repeat {min-width:108px;padding:10px 14px;}
+  .game-utilities {display:flex;flex-wrap:wrap;justify-content:center;}
+  .lesson-response:not(.is-text) .game-mic {min-width:142px;}
+}
+@media(max-width:360px) {
+  .guided-setup {padding:0 10px;}
+  .setup-card {padding-inline:12px;}
+  .setup-mode-icon {width:48px;height:48px;}
+  .setup-topic-icon {width:29px;height:29px;}
+  .setup-topic-icon svg {width:20px;}
+  .choice-copy strong {font-size:16px;}
+  .game-topline {flex-wrap:nowrap;}
+  .lesson-location {gap:6px;}
+}
+@media(prefers-reduced-motion:reduce) {.setup-question {animation:none;}}
+
+/* Topic-specific virtual rooms behind the teacher's stable, aligned portrait. */
+.teacher-video {
+  width:100%;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  background-color:#e5ebdb;
+  background-size:cover;
+  background-position:center;
+  border-radius:20px;
+  padding:14px 16px;
+  overflow:hidden;
+}
+.call-stage {padding:8px 8px 16px;background:#eef2e9;gap:7px;}
+.call-stage .teacher-video {min-height:360px;}
+.call-stage .call-portrait {width:min(100%,268px);}
+.call-portrait .teacher-sprite,.game-teacher-video .teacher-sprite {box-shadow:0 0 0 3px #fffaf1b5,0 10px 26px #28352b28;}
+.teacher-video .teacher-sprite.pose-neutral {animation:teacher-idle 7.4s ease-in-out infinite;}
+.teacher-video .teacher-sprite.pose-listening {animation:teacher-listen-natural 5.8s ease-in-out infinite;}
+.teacher-video .teacher-sprite:is(.pose-happy,.pose-encouraging,.pose-surprised):not(.is-talking) {animation:teacher-nod .85s ease-in-out both;}
+@keyframes teacher-idle {0%,100%{transform:scale(1) translateY(0)}45%{transform:scale(1.009) translateY(-1px)}70%{transform:scale(1.003)}}
+@keyframes teacher-listen-natural {0%,100%{transform:rotate(-.4deg)}45%{transform:rotate(.1deg) translateY(1px)}75%{transform:rotate(-.7deg)}}
+@keyframes teacher-nod {0%,100%{transform:translateY(0) rotate(0)}45%{transform:translateY(2px) rotate(.7deg)}}
+.teacher-motion .motion-blink {animation:teacher-natural-blink 9.7s ease-in-out infinite;}
+@keyframes teacher-natural-blink {0%,30%,34%,77%,81%,100%{opacity:0}31.5%,32.2%,78.5%,79.2%{opacity:1}}
+.call-caption,.call-notice {padding-inline:12px;}
+.game-teacher-video {padding:12px;}
+.game-teacher-video .teacher-sprite {max-width:100%;height:auto;aspect-ratio:4/5;}
+@media(max-width:650px) {
+  .call-stage {padding:6px 6px 12px;}
+  .call-stage .teacher-video {min-height:0;padding:10px 12px;border-radius:15px;}
+  .call-stage .call-portrait {width:min(100%,58vw,236px);}
+  .game-teacher-video {padding:7px;border-radius:15px;}
+  .game-teacher-video .teacher-sprite {border-radius:12px;}
+}
+@media(prefers-reduced-motion:reduce) {.teacher-video .teacher-sprite,.teacher-motion .motion-blink {animation:none!important;transition:none;}}

@@ -39,7 +39,7 @@ test("prompt separates instructions, level and bounded conversation context", ()
   const prompt = buildTutorPrompt(student, topics[0], turns);
   assert.equal(prompt.input.length, 30);
   assert.equal(prompt.input[0].content, "turn 0");
-  assert.match(prompt.instructions, /EVERY meaningful/);
+  assert.match(prompt.instructions, /at most one important/);
   assert.match(prompt.instructions, /exactly ONE/);
   assert.match(prompt.instructions, /Student age: 10/);
   assert.match(prompt.instructions, /5–10/);
@@ -101,7 +101,7 @@ test("demo questions never cycle across an extended session in any topic", () =>
     for (let i = 0; i < 24; i++) {
       const reply = demoReply(topic, turns);
       if (!reply.message.includes('?')) {
-        assert.match(reply.message, /Tap End/);
+        assert.match(reply.message, /tap End conversation/i);
         break;
       }
       assert.ok(!seen.has(reply.message), `${topic.id} repeated ${reply.message}`);
