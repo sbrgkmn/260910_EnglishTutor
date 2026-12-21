@@ -14,13 +14,14 @@ export const spriteManifest: SpritePack = {
   poses: Object.fromEntries(
     teacherStates.map((state) => [
       state,
-      [{ src: `/teacher/sprites/${state}/key-v1.jpg`, duration: 800 }],
+      [{ src: `/teacher/sprites/${state}/key-v2.webp`, duration: 800 }],
     ]),
   ) as SpritePack["poses"],
   transitions: {},
 };
+export const teacherBody = "/teacher/sprites/motion/body-v3.webp";
 export const teacherMotion = {
-  rest: "/teacher/sprites/motion/rest.webp",
+  rest: "/teacher/sprites/motion/rest-v2.webp",
   round: "/teacher/sprites/motion/round.webp",
   open: "/teacher/sprites/motion/open.webp",
   blink: "/teacher/sprites/motion/blink.webp",

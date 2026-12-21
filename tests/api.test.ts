@@ -140,7 +140,7 @@ test("server rejects cross-origin and malformed requests, and exposes missing co
   try {
     const response = await tutorPost(request(base));
     assert.equal(response.status, 503);
-    assert.match((await response.json()).error, /not configured/);
+    assert.match((await response.json()).error, /AI practice is unavailable/);
   } finally {
     if (originalKey !== undefined) process.env.OPENAI_API_KEY = originalKey;
   }

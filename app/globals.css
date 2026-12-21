@@ -2069,14 +2069,12 @@ textarea::placeholder {
 .hitbox-label {position:absolute;top:0;left:0;font-size:12px;background:#153f37;color:white;padding:1px 5px;pointer-events:none;}
 .show-hitboxes .scene-object {outline:2px dashed #234c43;}
 .game-conversation {display:flex;flex-direction:column;align-items:center;gap:20px;min-width:0;}
-.teacher-sprite {position:relative;width:240px;height:300px;border-radius:20px;background:#fff9e9;isolation:isolate;box-shadow:0 0 0 4px #e7ebdf;transition:transform .45s ease,box-shadow .45s ease;flex-shrink:0;}
+.teacher-sprite {position:relative;width:240px;height:300px;border-radius:0;background:transparent;isolation:isolate;transition:transform .45s ease;flex-shrink:0;}
 .teacher-sprite-frames {position:relative;width:100%;height:100%;overflow:hidden;border-radius:inherit;}
 .teacher-sprite img {position:absolute;width:100%;height:100%;inset:0;object-fit:contain;object-position:center;filter:none;border-radius:0;}
 .teacher-sprite .pose-front {animation:pose-fade .4s ease both;}
-.teacher-sprite.is-talking {box-shadow:0 0 0 5px #d0dfc7;animation:teacher-breathe 2.5s ease-in-out infinite;}
-.teacher-sprite.pose-listening {transform:rotate(-2deg);box-shadow:0 0 0 5px #d7e8e8;}
-.teacher-sprite.pose-happy,.teacher-sprite.pose-celebrating {box-shadow:0 0 0 5px #f2dfac;}
-.teacher-sprite.pose-correction,.teacher-sprite.pose-encouraging {box-shadow:0 0 0 5px #e6dfed;}
+.teacher-sprite.is-talking {animation:teacher-breathe 2.5s ease-in-out infinite;}
+.teacher-sprite.pose-listening {transform:rotate(-2deg);}
 .teacher-mood {position:absolute;right:-7px;bottom:-6px;font-size:22px;color:#b48941;background:#fffaf0;border-radius:50%;min-width:28px;text-align:center;}
 .teacher-mood:empty {display:none;}
 .talk-portrait .teacher-sprite {width:100%;height:100%;border-radius:inherit;}
@@ -2220,7 +2218,7 @@ textarea::placeholder {
 .call-time .call-demo {font-size:12px;color:#765d30;background:#f9edd3;border-radius:20px;padding:5px 9px;white-space:nowrap;}
 .call-stage {position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;padding:22px 24px 16px;background:linear-gradient(145deg,#f4f7ee,#e7eee3);border:1px solid #dde5d8;border-radius:24px;}
 .call-portrait {width:min(100%,272px);aspect-ratio:4/5;border-radius:26px;position:relative;}
-.call-portrait .teacher-sprite {width:100%;height:100%;border-radius:inherit;background:#fff9e9;box-shadow:0 0 0 4px #ffffffbc;}
+.call-portrait .teacher-sprite {width:100%;height:100%;}
 .call-portrait .teacher-sprite img {object-fit:contain;object-position:center;}
 .call-portrait .teacher-sprite:not(.is-talking):not(.pose-listening) {animation:teacher-breathe 5s ease-in-out infinite;}
 .call-wave {height:42px;display:flex;align-items:center;justify-content:center;gap:5px;margin-top:6px;}
@@ -2302,7 +2300,6 @@ textarea::placeholder {
 .teacher-motion {position:absolute;inset:0;z-index:1;overflow:hidden;border-radius:inherit;opacity:0;transition:opacity 180ms ease-in-out;}
 .teacher-motion.motion-visible {opacity:1;}
 .teacher-motion img {position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;}
-.teacher-motion .motion-rest {opacity:1;}
 .teacher-motion.speech-meter[data-mouth=round] .motion-round,.teacher-motion.speech-meter[data-mouth=open] .motion-open {opacity:1;}
 .teacher-motion.speech-loop .motion-round {animation:teacher-mouth-round 1.1s steps(1,end) infinite;}
 .teacher-motion.speech-loop .motion-open {animation:teacher-mouth-open 1.1s steps(1,end) infinite;}
@@ -2322,7 +2319,6 @@ textarea::placeholder {
 
 /* Keep the speaking portrait stable. Blend only the same aligned mouth area
    while the rest of the face stays on the resting frame. */
-.teacher-motion .motion-rest {opacity:1;}
 .teacher-motion .motion-round,.teacher-motion .motion-open,
 .teacher-motion .motion-closed,.teacher-motion .motion-wide,
 .teacher-motion .motion-fv,.teacher-motion .motion-th {
@@ -2474,7 +2470,6 @@ textarea::placeholder {
 .call-stage {padding:8px 8px 16px;background:#eef2e9;gap:7px;}
 .call-stage .teacher-video {min-height:360px;}
 .call-stage .call-portrait {width:min(100%,268px);}
-.call-portrait .teacher-sprite,.game-teacher-video .teacher-sprite {box-shadow:0 0 0 3px #fffaf1b5,0 10px 26px #28352b28;}
 .teacher-video .teacher-sprite.pose-neutral {animation:teacher-idle 7.4s ease-in-out infinite;}
 .teacher-video .teacher-sprite.pose-listening {animation:teacher-listen-natural 5.8s ease-in-out infinite;}
 .teacher-video .teacher-sprite:is(.pose-happy,.pose-encouraging,.pose-surprised):not(.is-talking) {animation:teacher-nod .85s ease-in-out both;}
@@ -2491,6 +2486,44 @@ textarea::placeholder {
   .call-stage .teacher-video {min-height:0;padding:10px 12px;border-radius:15px;}
   .call-stage .call-portrait {width:min(100%,58vw,236px);}
   .game-teacher-video {padding:7px;border-radius:15px;}
-  .game-teacher-video .teacher-sprite {border-radius:12px;}
 }
 @media(prefers-reduced-motion:reduce) {.teacher-video .teacher-sprite,.teacher-motion .motion-blink {animation:none!important;transition:none;}}
+
+/* Transparent sprite silhouettes sit directly inside the virtual room. */
+.teacher-video {
+  align-items:flex-end;
+  padding:12px 0 0;
+}
+.call-stage .teacher-video {min-height:360px;}
+.call-stage .call-portrait {width:min(100%,300px);border-radius:0;}
+.teacher-sprite,.call-portrait .teacher-sprite,.game-conversation .teacher-sprite,.game-teacher-video .teacher-sprite {background:transparent;border:0;border-radius:0;box-shadow:none;}
+.teacher-sprite-frames,.teacher-motion {border-radius:0;}
+.teacher-sprite .pose-back {animation:pose-fade-out .22s ease both;}
+@keyframes pose-fade-out {0%,40%{opacity:1;}100%{opacity:0;}}
+.teacher-video .teacher-sprite {transform-origin:bottom center;}
+.game-teacher-video {align-self:stretch;}
+.game-teacher-video .teacher-sprite {width:min(100%,250px);max-width:100%;}
+@media(max-width:650px) {
+  .call-stage .teacher-video {min-height:0;padding:8px 0 0;}
+  .call-stage .call-portrait {width:min(100%,64vw,248px);}
+  .game-teacher-video {padding:7px 0 0;}
+  .game-teacher-video .teacher-sprite {width:min(100%,176px);}
+}
+@media(prefers-reduced-motion:reduce) {.teacher-sprite .pose-back{display:none;}}
+
+/* Keep one complete upper-body silhouette across all expressions. The existing
+   portrait frames are precisely aligned over its face, including lip timing. */
+.teacher-sprite .teacher-face-frames {
+  position:absolute;
+  left:18.18%;
+  top:2.14%;
+  width:62%;
+  height:61%;
+  -webkit-mask-image:radial-gradient(ellipse 31% 34% at 51% 31%,#000 62%,transparent 100%);
+  mask-image:radial-gradient(ellipse 31% 34% at 51% 31%,#000 62%,transparent 100%);
+}
+.teacher-sprite .teacher-face-frames img {object-fit:fill;}
+.call-stage .call-portrait {width:min(100%,350px,calc((100dvh - 375px) * .8));min-width:min(100%,264px);}
+@media(max-width:650px) {
+  .call-stage .call-portrait {width:min(100%,76vw,292px);min-width:0;}
+}

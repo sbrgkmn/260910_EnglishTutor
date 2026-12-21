@@ -17,7 +17,6 @@ import { TopicIcon } from "@/components/icons";
 import { Modal } from "@/components/modal";
 import { useTopicTool } from "@/components/use-topic-tool";
 import { TutorVoice } from "@/lib/voice";
-import { demoEngine } from "@/lib/tutor/demo";
 import { liveEngine } from "@/lib/tutor/liveEngine";
 import { talkTopics, resolveTalkTopic, getTalkTopic } from "@/lib/tutor/talkTopics";
 import type { Topic } from "@/lib/tutor/topics";
@@ -41,10 +40,8 @@ export default function Home() {
   const [talkVoice] = useState(() => new TutorVoice());
   const [mode, setMode] = useState<"talk" | "play">("talk");
   const [talkSelected, setTalkSelected] = useState("free");
-  const [liveAvailable, setLiveAvailable] = useState(false);
-  const [liveTalk, setLiveTalk] = useState(true);
-  const [sessionLive, setSessionLive] = useState(false);
-  const [sessionBackup, setSessionBackup] = useState(false);
+  const [liveAvailable, setLiveAvailable] = useState<boolean | null>(null);
+
   const [setupStep, setSetupStep] = useState(0);
   const [setupSettings, setSetupSettings] = useState(false);
   const setupHeading = useRef<HTMLHeadingElement>(null);
@@ -88,7 +85,7 @@ export default function Home() {
     fetch("/api/tutor", { signal: AbortSignal.timeout(5000) })
       .then((response) => response.ok ? response.json() : null)
       .then((settings) => setLiveAvailable(settings?.configured === true))
-      .catch(() => {});
+      .catch(() => setLiveAvailable(null));
   }, []);
   function advanceProfile() {
     setFormError("");
@@ -102,6 +99,11 @@ export default function Home() {
     setSetupStep(1);
   }
   function start(topicId: string) {
+    if (liveAvailable === false) {
+      setFormError("AI practice is unavailable. Ask a grown-up to check the connection.");
+      return;
+    }
+    setFormError("");
     if (mode === "talk") setTalkSelected(topicId);
     else setSelected(topicId);
     if (!ack) {
@@ -125,9 +127,6 @@ export default function Home() {
     beginSession(mode === "talk" ? talkSelected : selected);
   }
   function beginSession(topicId: string) {
-    const useLive = liveAvailable && liveTalk;
-    setSessionLive(useLive);
-    setSessionBackup(liveAvailable && speechBackup && (mode === "play" || useLive));
     if (mode === "talk") {
       setActiveTalk(resolveTalkTopic(topicId));
       talkVoice.unlock();
@@ -136,7 +135,7 @@ export default function Home() {
     setView("conversation");
   }
   function finish(turns: Turn[], duration: number) {
-    const report = conversationReport(student, activeTalk, turns, duration, !sessionLive);
+    const report = conversationReport(student, activeTalk, turns, duration, false);
     let message = "";
     const session: SavedSession = {
       id: crypto.randomUUID(),
@@ -273,7 +272,8 @@ export default function Home() {
                     </button>
                   ))}
                 </div>
-                <p className="setup-data-note">{mode === "talk" && !(liveAvailable && liveTalk) ? "Simulated practice" : liveAvailable && (mode === "play" || liveTalk) ? `Answers go to OpenAI for ${mode === "talk" ? "conversation" : "feedback"}${speechBackup ? " and speech backup" : ""}.` : "Guided practice"}</p>
+                {formError && <p className="error" role="alert">{formError}</p>}
+                <p className="setup-data-note">Answers go to OpenAI for {mode === "talk" ? "conversation" : "feedback"}{speechBackup ? " and speech backup" : ""}.</p>
               </div>
             )}
           </section>
@@ -281,20 +281,10 @@ export default function Home() {
       )}
       {setupSettings && (
         <Modal title="Practice settings" onClose={() => setSetupSettings(false)}>
-          {liveAvailable && (
-            <>
-              <label className="engine-select">Conversation engine
-                <select value={liveTalk ? "live" : "demo"} onChange={(e) => setLiveTalk(e.target.value === "live")}>
-                  <option value="live">Live AI (OpenAI)</option>
-                  <option value="demo">Simulated demo</option>
-                </select>
-              </label>
-              <label className="check-label">
-                <input type="checkbox" checked={speechBackup} onChange={(e) => setSpeechBackup(e.target.checked)} />
-                <span>Use OpenAI speech backup if browser recognition fails. Short answers are sent for transcription and are never saved by Starkids.</span>
-              </label>
-            </>
-          )}
+          <label className="check-label">
+            <input type="checkbox" checked={speechBackup} onChange={(e) => setSpeechBackup(e.target.checked)} />
+            <span>Use OpenAI speech backup if browser recognition fails. Short answers are sent for transcription and are never saved by Starkids.</span>
+          </label>
           <label className="check-label">
             <input type="checkbox" checked={initialTextMode} onChange={(e) => setInitialTextMode(e.target.checked)} />
             <span>Start with typing</span>
@@ -303,7 +293,7 @@ export default function Home() {
         </Modal>
       )}
       {view === "conversation" && mode === "talk" && (
-        <Conversation student={student} topic={activeTalk} voice={talkVoice} engine={sessionLive ? liveEngine : demoEngine} demo={!sessionLive} speechBackup={sessionBackup} dev={dev} initialTextMode={initialTextMode} onEnd={finish} />
+        <Conversation student={student} topic={activeTalk} voice={talkVoice} engine={liveEngine} speechBackup={speechBackup} dev={dev} initialTextMode={initialTextMode} onEnd={finish} />
       )}
       {view === "conversation" && mode === "play" && (
         <Game
@@ -312,7 +302,7 @@ export default function Home() {
           student={student}
           voice={voice}
           initialTextMode={initialTextMode}
-          speechBackup={sessionBackup}
+          speechBackup={speechBackup}
           dev={dev}
           onWorkshopChange={(topicId, level) => {
             setSelected(topicId);
@@ -424,7 +414,7 @@ export default function Home() {
               clear them in My practice.
             </li>
             <li>
-              Let’s Talk offers a local simulated conversation. When Live AI is selected, conversation text is sent to OpenAI. Configured speech and picture feedback may use the existing providers.
+              Conversation text and spoken or typed picture-activity answers are sent to OpenAI for AI teaching and feedback.
             </li>
             <li>
               Browser speech recognition may send audio to the browser provider. With the optional OpenAI speech backup, the app captures short answers in memory and sends them to OpenAI for transcription. Starkids does not save microphone audio.

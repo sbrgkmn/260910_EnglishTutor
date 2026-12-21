@@ -57,3 +57,7 @@ Do not generate or modify teacher sprites from the runtime `/api/activity` endpo
 ## Standby and session themes
 
 The aligned motion pack provides a relaxed closed-mouth smile, gentle blinking, and timed speaking mouth shapes. Listening uses the attentive pose once voice activity is detected, and the conversation returns from brief reactions to the neutral smile. Local backdrops in `public/teacher/backdrops/` are selected by the opening topic. Free Conversation selects a scene when the session starts. The scene stays consistent during a conversation so topic changes do not cause visual jumps.
+
+The current practice portraits use the transparent `key-v2.webp` cutouts and the aligned `motion/rest-v2.webp` resting image. The original mouth and blink frames are masked to their corresponding facial regions so only those regions are drawn. The original JPGs remain available as source references.
+
+The waist-up `motion/body-v3.webp` provides the complete arms and hands throughout the lesson. The expression and mouth-animation layers are positioned and feathered over the face of this shared silhouette, keeping the body still during speech and expression changes.

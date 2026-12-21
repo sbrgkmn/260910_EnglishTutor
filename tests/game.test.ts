@@ -192,6 +192,7 @@ test("activity answer endpoint validates input and supports local feedback witho
   const { result } = await res.json();
   assert.equal(result.success, true);
   assert.equal(result.source, "local");
+  assert.equal((await handleAnswer(make({ ...valid, requireAi: true }), {})).status, 503);
   for (const b of [
     { ...valid, age: 6 },
     { ...valid, questionId: "invented" },

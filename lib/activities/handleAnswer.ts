@@ -7,6 +7,7 @@ import { corePrompt } from "../tutor/corePrompt";
 import { levelRules } from "../tutor/levelRules";
 import {
   structuredResponse,
+  ProviderError,
   localTutorConfig,
   type TutorConfig,
 } from "../tutor/llm";
@@ -93,11 +94,11 @@ export async function handleAnswer(
       throw new InputError("Send an answer for this question.");
     const answer = a as StudentAnswer;
     let result = evaluateAnswer(activity, q, answer);
-    if (
-      config.apiKey &&
-      answer.type !== "click" &&
-      !/\b(address|email|phone number|school is called)\b/i.test(answer.text)
-    ) {
+    const needsFeedback = answer.type !== "click" &&
+      !/\b(address|email|phone number|school is called)\b/i.test(answer.text);
+    if (needsFeedback && body.requireAi === true && !config.apiKey)
+      throw new ProviderError("AI practice is unavailable. Ask a grown-up to check the server settings.", 503);
+    if (needsFeedback && config.apiKey) {
       try {
         const response = (await structuredResponse(
           [
@@ -119,7 +120,7 @@ export async function handleAnswer(
           !isCorrections(response.corrections) ||
           typeof response.creative !== "boolean"
         )
-          throw new Error("Invalid evaluation");
+          throw new ProviderError("The teacher returned an incomplete reply. Try your answer again.");
         // The activity owns the next question. A model occasionally appends
         // a conversational question, even with the explicit feedback prompt.
         const feedback = typeof Intl.Segmenter === "function"
@@ -127,14 +128,16 @@ export async function handleAnswer(
               .filter(({ segment }) => !segment.trim().endsWith("?"))
               .map(({ segment }) => segment).join("").trim()
           : response.feedback;
+        if (!feedback && body.requireAi === true) throw new ProviderError("The teacher returned an incomplete reply. Try your answer again.");
         result = { ...result, ...response, feedback: feedback || result.feedback, source: "ai" } as EvaluationResult;
         // Vocabulary is grounded in the child's words; the model cannot award arbitrary points.
         result.vocabularyBonus =
           result.success &&
           evaluateAnswer(activity, { ...q, type: "personal" }, answer)
             .vocabularyBonus;
-      } catch {
-        /* Known local semantics remain usable when the provider is unavailable. */
+      } catch (error) {
+        if (body.requireAi === true) throw error;
+        /* Keep the legacy local feedback endpoint available. */
       }
     }
     return Response.json(

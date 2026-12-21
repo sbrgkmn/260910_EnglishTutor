@@ -142,21 +142,13 @@ export function useGameController({
     busy.current = true;
     input.current?.abort();
     setListening(false);
-    setDraft(""); spokenDraft.current = "";
+    setNotice("");
     const token = ++run.current;
     const current = gameRef.current;
     const q = current.activity.questions[current.index];
     setFeedback(null);
     setSelected(answer.type === "click" ? answer.objectId : undefined);
     setState("THINKING");
-    setTurns((t) => [
-      ...t,
-      {
-        role: "user",
-        content:
-          answer.type === "click" ? `Tapped ${answer.objectId}` : answer.text,
-      },
-    ]);
     let result = evaluateAnswer(current.activity, q, answer);
     if (answer.type !== "click") {
       const controller = new AbortController();
@@ -179,17 +171,32 @@ export function useGameController({
             choiceId: q.id === "followup" ? q.targetId : undefined,
             answer,
             guardianAcknowledged: true,
+            requireAi: true,
           }),
         });
-        if (!res.ok) throw new Error();
         const data = await res.json();
-        if (data.result) result = data.result;
-      } catch {
-        if (live.current && token === run.current)
-          setNotice("We’re using practice feedback. Keep going!");
+        if (!res.ok || !data.result) throw new Error(data.error || "The teacher could not connect. Try your answer again.");
+        result = data.result;
+      } catch (error) {
+        if (live.current && token === run.current) {
+          setDraft(answer.text); spokenDraft.current = answer.text;
+          setNotice(error instanceof Error ? error.message : "The teacher could not connect. Try your answer again.");
+          setAuto(false); setTextMode(true);
+          busy.current = false; setState("READY");
+        }
+        return;
       }
     }
     if (!live.current || token !== run.current) return;
+    setDraft(""); spokenDraft.current = "";
+    setTurns((t) => [
+      ...t,
+      {
+        role: "user",
+        content:
+          answer.type === "click" ? `Tapped ${answer.objectId}` : answer.text,
+      },
+    ]);
     setFeedbackSource(result.source);
     setFeedback(result);
     const updated = applyAnswer(current, q.id, answer, result);

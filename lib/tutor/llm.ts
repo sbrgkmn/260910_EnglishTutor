@@ -25,7 +25,7 @@ export async function structuredResponse(
   const key = config.apiKey;
   if (!key)
     throw new ProviderError(
-      "AI practice is not configured yet. Set OPENAI_API_KEY in server settings, or choose demo mode.",
+      "AI practice is unavailable. Ask a grown-up to check the server settings.",
       503,
     );
   const response = await fetch("https://api.openai.com/v1/responses", {
@@ -50,7 +50,7 @@ export async function structuredResponse(
     const error = await response.json().catch(() => null);
     const exhausted = response.status === 429 && ["insufficient_quota", "credit_balance_exhausted"].includes(error?.error?.code);
     throw new ProviderError(
-      exhausted ? "OpenAI project credits are exhausted. Choose Simulated demo or add credits in your OpenAI account."
+      exhausted ? "OpenAI project credits are exhausted. Ask a grown-up to check the OpenAI account."
         : response.status === 429 ? "The tutor is busy. Please wait a moment and try again."
         : response.status === 401 ? "The API key needs checking. Ask an adult to check the server settings."
         : "The tutor could not connect. Please try again.",

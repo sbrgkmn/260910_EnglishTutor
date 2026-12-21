@@ -14,13 +14,12 @@ import { handsFreeSupported, listenHandsFree, type MicrophoneStatus, type Microp
 import { canUseSpeechBackup, listenRecordedAnswer, speechBackupSupported } from "@/lib/speech/cloud-capture";
 import { activateAudioContext } from "@/lib/speech/audio-context";
 
-export function Conversation({ voice, initialTextMode = false, student, topic, engine, demo, speechBackup = false, dev = false, onEnd }: {
+export function Conversation({ voice, initialTextMode = false, student, topic, engine, speechBackup = false, dev = false, onEnd }: {
   voice: VoiceProvider;
   initialTextMode?: boolean;
   student: Student;
   topic: Topic;
   engine: ConversationEngine;
-  demo: boolean;
   speechBackup?: boolean;
   dev?: boolean;
   onEnd: (turns: Turn[], duration: number) => void;
@@ -112,15 +111,11 @@ export function Conversation({ voice, initialTextMode = false, student, topic, e
     try {
       const reply = await engine.reply({ student, topic, turns: pending }, controller.signal);
       if (!valid(token)) return;
-      // Fast local replies get a brief visual transition. Live replies already
-      // spend time waiting for the server, so play them as soon as available.
-      if (demo) await new Promise((resolve) => setTimeout(resolve, 150));
-      if (!valid(token)) return;
       const next: Turn[] = [...pending, { role: "assistant", content: reply.message, corrections: reply.corrections, vocabulary: reply.newVocabulary, cue: reply.cue }];
       history.current = next; setTurns(next); setDraft(""); draftRef.current = "";
       await play(reply.message, token);
     } catch (error) {
-      if (valid(token)) { setNotice(error instanceof Error ? error.message : "Something went wrong. Try your answer again."); setAuto(false); setTextMode(true); }
+      if (valid(token)) { if (text !== undefined) { setDraft(text); draftRef.current = text; } setNotice(error instanceof Error ? error.message : "Something went wrong. Try your answer again."); setAuto(false); setTextMode(true); }
     } finally {
       if (valid(token)) { busy.current = false; setState("READY"); }
     }
@@ -220,7 +215,7 @@ export function Conversation({ voice, initialTextMode = false, student, topic, e
   return (
     <main className="call-screen">
       <div className="call-heading">
-        <div className="call-title"><h1>{getTalkTopic(latest?.cue?.topicId ?? topic.id)?.title ?? topic.title}</h1>{demo && <span className="call-demo">Simulated demo</span>}</div>
+        <div className="call-title"><h1>{getTalkTopic(latest?.cue?.topicId ?? topic.id)?.title ?? topic.title}</h1></div>
         <button className="quiet session-more" onClick={() => setShowOptions(!showOptions)} aria-expanded={showOptions} aria-controls="talk-options" aria-label="More conversation controls" title="More controls"><SlidersHorizontal size={21} /></button>
       </div>
       {showOptions && <div className="call-options" id="talk-options" aria-label="Conversation settings">
